@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>neueface-annotate · tests</title>
+    <style>
+      body { font: 14px/1.6 ui-monospace, monospace; margin: 24px; }
+      .fail { color: #d92d20; }
+      .pass { color: #079455; }
+    </style>
+  </head>
+  <body>
+    <h1>neueface-annotate tests</h1>
+    <pre id="out">running…</pre>
+    <div id="fixture"></div>
+    <script type="module">
+      import { createAnnotate, formatCommentsForAgent, captureTarget, resolveTarget, getElementSelector } from "./annotate.js"
+
+      const results = []
+      const instances = []
+      const make = (options) => {
+        const a = createAnnotate(options)
+        instances.push(a)
+        return a
+      }
+      const test = async (name, fn) => {
+        try {
+          await fn()
+          results.push({ name, ok: true })
+        } catch (error) {
+          results.push({ name, ok: false, error: String(error?.message ?? error) })
+        } finally {
+          instances.splice(0).forEach((a) => a.destroy())
+        }
+      }
+      const equal = (actual, expected) => {
+        if (JSON.stringify(actual) !== JSON.stringify(expected))
+          throw new Error(`expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`)
+      }
+      const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()))
+      const fixture = document.querySelector("#fixture")
+      const reset = () => {
+        fixture.innerHTML = `
+          <main>
+            <section id="hero"><h1>Title</h1><p>One</p><p>Two <b>bold</b></p></section>
+            <div class="card"><button>Save</button></div>
+            <div class="card"><button>Cancel</button></div>
+            <x-widget></x-widget>
+          </main>`
+        fixture.querySelector("x-widget").attachShadow({ mode: "open" }).innerHTML = `<div><span class="inner">Deep</span></div>`
+      }
+      const thread = (id, texts, url) => ({
+        id,
+        target: { selector: "button", tagName: "button", textSnippet: "Save", htmlPreview: "", attributes: {}, styles: "", rect: { left: 0, top: 0, width: 10, height: 10 }, documentPoint: { x: 0, y: 0 }, url, viewport: { width: 1280, height: 800 } },
+        messages: texts.map((text, i) => ({ id: `${id}-${i}`, role: "user", text, createdAt: 0 })),
+        status: "open",
+        createdAt: 0,
+        updatedAt: 0,
+      })
+      const pointer = (type, el) => {
+        const r = el.getBoundingClientRect()
+        el.dispatchEvent(new PointerEvent(type, { bubbles: true, composed: true, cancelable: true, clientX: r.left + 2, clientY: r.top + 2 }))
+      }
+      const key = (init, target = window) => target.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, composed: true, cancelable: true, ...init }))
+
+      // ---- selectors -------------------------------------------------------------------------
+
+      await test("selector stops at the nearest id", () => {
+        reset()
+        equal(getElementSelector(fixture.querySelector("b")), "section#hero > p:nth-of-type(2) > b")
+      })
+
+      await test("selector tells same-tag siblings apart", () => {
+        reset()
+        const cancel = fixture.querySelectorAll("button")[1]
+        equal(document.querySelector(getElementSelector(cancel)) === cancel, true)
+      })
+
+      await test("targets round-trip through open shadow roots", () => {
+        reset()
+        const inner = fixture.querySelector("x-widget").shadowRoot.querySelector(".inner")
+        const target = captureTarget(inner, { x: 0, y: 0 })
+        equal(target.shadowPath.length, 1)
+        equal(resolveTarget(target) === inner, true)
+      })
+
+      await test("a removed element resolves to null", () => {
+        reset()
+        const button = fixture.querySelector("button")
+        const target = captureTarget(button, { x: 0, y: 0 })
+        button.remove()
+        equal(resolveTarget(target), null)
+      })
+
+      // ---- agent text ------------------------------------------------------------------------
+
+      await test("agent text groups by page and numbers across groups", () => {
+        equal(
+          formatCommentsForAgent([thread("a", ["Make it bigger"], "https://x.dev/"), thread("b", ["Wrong color", "Use accent"], "https://x.dev/pricing"), thread("c", ["Align left"], "https://x.dev/")]),
+          [
+            "URL: https://x.dev/\nViewport: 1280 × 800 CSS px",
+            "1. Make it bigger\n[<button>Save</button> selector: `button`]",
+            "2. Align left\n[<button>Save</button> selector: `button`]",
+            "URL: https://x.dev/pricing\nViewport: 1280 × 800 CSS px",
+            "3. - Wrong color\n- Use accent\n[<button>Save</button> selector: `button`]",
+          ].join("\n\n"),
+        )
+      })
+
+      // ---- the overlay -----------------------------------------------------------------------
+
+      await test("click, type, Enter: a comment; ⌘Z/⇧⌘Z undo and redo it", async () => {
+        reset()
+        const changes = []
+        const a = make({ storageKey: false, onChange: (list) => changes.push(list.length) })
+        equal(changes, []) // creating fires nothing
+        a.enable()
+        const button = fixture.querySelector("button")
+        let clicked = false
+        button.onclick = () => (clicked = true)
+        pointer("pointerdown", button)
+        button.click()
+        equal(clicked, false) // the page's own click is held back
+        const textarea = document.querySelector("neueface-annotate").shadowRoot.querySelector(".o textarea")
+        textarea.value = "Bigger"
+        key({ key: "Enter" }, textarea)
+        equal(a.getComments().map((c) => [c.messages[0].text, c.target.tagName]), [["Bigger", "button"]])
+        key({ key: "z", code: "KeyZ", metaKey: true, ctrlKey: true })
+        equal(a.getComments().length, 0)
+        key({ key: "z", code: "KeyZ", metaKey: true, ctrlKey: true, shiftKey: true })
+        equal(a.getComments().length, 1)
+        a.destroy()
+      })
+
+      await test("M toggles, Esc turns off, M is ignored while typing", () => {
+        reset()
+        const a = make({ storageKey: false })
+        key({ key: "m", code: "KeyM" })
+        equal(a.enabled, true)
+        key({ key: "Escape" })
+        equal(a.enabled, false)
+        const input = document.createElement("input")
+        fixture.append(input)
+        input.focus()
+        key({ key: "m", code: "KeyM" })
+        equal(a.enabled, false)
+        a.destroy()
+      })
+
+      await test("pins follow their element, and hide when it is gone", async () => {
+        reset()
+        const a = make({ storageKey: false })
+        const save = fixture.querySelector("button")
+        const target = captureTarget(save, { x: 0, y: 0 })
+        a.setComments([{ ...thread("p", ["Here"]), target }])
+        a.enable()
+        await frame()
+        const pin = document.querySelector("neueface-annotate").shadowRoot.querySelector(".p")
+        const before = pin.getBoundingClientRect().top
+        save.style.cssText = "position: relative; top: 40px"
+        await frame()
+        await frame()
+        equal(Math.round(pin.getBoundingClientRect().top - before), 40)
+        save.remove()
+        await frame()
+        await frame()
+        equal(pin.hidden, true)
+        a.destroy()
+      })
+
+      await test("destroy removes the overlay and every listener", () => {
+        const a = make({ storageKey: false })
+        a.enable()
+        a.destroy()
+        equal(document.querySelector("neueface-annotate"), null)
+        key({ key: "m", code: "KeyM" })
+        equal(a.enabled, false)
+      })
+
+      const failed = results.filter((r) => !r.ok)
+      document.querySelector("#out").innerHTML = results
+        .map((r) => `<span class=${r.ok ? "pass" : "fail"}>${r.ok ? "✓" : "✗"} ${r.name}${r.ok ? "" : `\n    ${r.error}`}</span>`)
+        .join("\n") + `\n\n${results.length - failed.length}/${results.length} passed`
+      window.__results = results
+    </script>
+  </body>
+</html>

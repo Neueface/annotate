@@ -1,0 +1,118 @@
+# neueface-annotate
+
+A tiny inspect-and-comment layer for any interface. It's [Mesurer](https://mesurer.dev) with only the comments kept: point at an element, leave a note, and copy every note for your coding agent.
+
+- **One file, no dependencies, no build.** `annotate.js` is a plain ES module with its CSS inside. It's 6.2 KB gzipped as written. Works in React, Vue, Svelte or plain HTML.
+- **No toolbar to fit into your UI.** You give it a trigger (your own button, `M`, or a call to `toggle()`).
+- **Its styles can't clash with yours.** Everything renders in a shadow root, so page CSS doesn't leak in or out. Light and dark follow the system.
+- **Comments stay put.** Pins follow their element as the page scrolls and changes. Comments are saved in localStorage.
+- **Same commands and export as Mesurer.** Comments are grouped by URL and viewport, with each element's selector and text.
+- **Fast.** No listeners and no DOM until it's first turned on. See [Benchmark](#benchmark).
+
+## Use it
+
+Copy `annotate.js` into your project, or install it:
+
+```bash
+npm install neueface-annotate
+```
+
+```html
+<button id="feedback">Comment</button>
+<script type="module">
+  import { createAnnotate } from "./annotate.js" // or "neueface-annotate"
+  createAnnotate({ trigger: "#feedback" })
+</script>
+```
+
+From a CDN, with no install. jsDelivr minifies any file when you ask for its `.min.js` name:
+
+```js
+import { createAnnotate } from "https://cdn.jsdelivr.net/npm/neueface-annotate/annotate.min.js"
+```
+
+In React, create it once in an effect:
+
+```jsx
+useEffect(() => {
+  const annotate = createAnnotate({ trigger: "#feedback" })
+  return () => annotate.destroy()
+}, [])
+```
+
+`annotate.d.ts` has the types, for TypeScript and editor autocomplete. Plain JavaScript doesn't need it.
+
+## Commands
+
+These are Mesurer's comment commands. Every button shows its shortcut in a tooltip, and hovering a pin shows its comment.
+
+| Shortcut | Action |
+| --- | --- |
+| `M` | Toggle annotate mode (ignored while you're typing in a field) |
+| Hover | Highlights the element and shows its tag, class and size |
+| Click | Opens a comment box on that element. The page's own click does not go through |
+| `Enter` / `Shift+Enter` | Sends the comment / adds a new line |
+| Click a pin | Opens the thread, where you can reply, resolve or delete it |
+| `⌘K` / `Ctrl+K` | Copies the open comments for an agent |
+| `⇧⌘K` / `Ctrl+Shift+K` | Resolves all open comments |
+| `⌫` / `Delete` | Deletes the open thread |
+| `⌘Z` / `⇧⌘Z` | Undo / redo |
+| `Esc` | Closes the comment box or thread; pressed again, turns annotate mode off |
+
+## Options
+
+| Option | Default | |
+| --- | --- | --- |
+| `trigger` | — | Element or selector; clicking it toggles annotate mode |
+| `shortcut` | `"m"` | Single key that toggles annotate mode. `false` turns it off |
+| `storageKey` | `"neueface-annotate"` | localStorage key; `false` keeps comments in memory only |
+| `accentColor` | `oklch(0.62 0.18 255)` | Colour of highlights, pins and buttons |
+| `onChange(comments)` | | Called whenever comments change. Use it to sync them to your backend |
+| `onToggle(enabled)` | | Called when annotate mode turns on or off |
+
+## Instance
+
+```ts
+annotate.enable() / disable() / toggle() / enabled
+annotate.getComments() / setComments(list) / clear()
+annotate.copy()     // Promise<boolean>
+annotate.format()   // the agent text, without copying it
+annotate.destroy()
+```
+
+## Benchmark
+
+Open `bench.html` from any static server. It loads `annotate.js` as written (not minified) on a page with 2,000 elements and 100 pinned comments. Fast operations are measured in batches of hundreds and averaged. Below, the median of 5 runs in headless Chromium, cross-origin isolated so timings are precise to 5 µs:
+
+```
+size                 16.6 KB · 6.2 KB gz
+createAnnotate()     5 µs      (overlay not built until first enable)
+first enable()       0.60 ms   (builds the overlay)
+enable()/disable()   7 µs
+hover event          0.68 µs
+hover frame          64 µs avg · 0.10 ms p95
+setComments(100)     0.33 ms   (first call: 1.42 ms)
+scroll frame         0.21 ms avg · 0.37 ms p95   (100 pins)
+idle, on, pins       0 frames/s
+format(100)          0.25 ms
+```
+
+It's fast because:
+- **Nothing runs while it's off.** Only the toggle shortcut and the trigger click are listened to, and the overlay is out of the page. It isn't built until first use.
+- **No hit testing of its own.** Hover and click use the element the browser already found to deliver the pointer event. Calling `elementFromPoint` again would cost Chrome over 100 µs on the first call after each frame.
+- **The frame loop sleeps.** It runs only while something moves. It stops after 30 still frames, and scrolling, resizing, the pointer, DOM changes and CSS animations wake it.
+- **No layout thrashing.** Each frame reads every position first, then writes only the values that changed. Popover sizes are measured when their content changes, never during a frame.
+- **Contained.** The overlay host has `contain: strict`, so its style and layout never spill into the page's.
+- **Cheap renders.** The overlay is parsed from one template, and one listener handles every control. Pins are re-rendered only when a comment changes.
+
+## Files
+
+| File | |
+| --- | --- |
+| `annotate.js` | The whole library |
+| `annotate.d.ts` | Types (optional) |
+| `index.html` | Playground |
+| `test.html` | Tests: open it, results show on the page |
+| `bench.html` | Benchmark: open it, results show on the page |
+
+Modules need a server, not `file://`. Any static server works, for example `python3 -m http.server` in this folder, then http://localhost:8000.
