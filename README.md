@@ -2,7 +2,7 @@
 
 A tiny inspect-and-comment layer for any interface. It's [Mesurer](https://mesurer.dev) with only the comments kept: point at an element, leave a note, and copy every note for your coding agent.
 
-- **One file, no dependencies, no build.** `annotate.js` is a plain ES module with its CSS inside. It's 6.2 KB gzipped as written. Works in React, Vue, Svelte or plain HTML.
+- **One file, no dependencies, no build.** `annotate.js` is a plain ES module with its CSS inside. It's 6.5 KB gzipped as written. Works in React, Vue, Svelte or plain HTML.
 - **No toolbar to fit into your UI.** You give it a trigger (your own button, `M`, or a call to `toggle()`).
 - **Its styles can't clash with yours.** Everything renders in a shadow root, so page CSS doesn't leak in or out. Light and dark follow the system.
 - **Comments stay put.** Pins follow their element as the page scrolls and changes. Comments are saved in localStorage.
@@ -82,26 +82,28 @@ annotate.destroy()
 
 ## Benchmark
 
-Open `bench.html` from any static server. It loads `annotate.js` as written (not minified) on a page with 2,000 elements and 100 pinned comments. Fast operations are measured in batches of hundreds and averaged. Below, the median of 5 runs in headless Chromium, cross-origin isolated so timings are precise to 5 µs:
+Open `bench.html` from any static server. It loads `annotate.js` as written (not minified) on a page with 2,000 elements and 100 pinned comments. Fast operations are measured in batches of hundreds and averaged. Below, the median of 7 runs in headless Chromium. Timings vary by about ±30% with machine load, so compare versions in the same session, cross-origin isolated so timings are precise to 5 µs:
 
 ```
-size                 16.6 KB · 6.2 KB gz
-createAnnotate()     5 µs      (overlay not built until first enable)
-first enable()       0.60 ms   (builds the overlay)
-enable()/disable()   7 µs
-hover event          0.68 µs
-hover frame          64 µs avg · 0.10 ms p95
-setComments(100)     0.33 ms   (first call: 1.42 ms)
-scroll frame         0.21 ms avg · 0.37 ms p95   (100 pins)
+size                 17.2 KB · 6.5 KB gz
+createAnnotate()     4 µs      (overlay not built until first enable)
+first enable()       0.94 ms   (builds the overlay)
+enable()/disable()   10 µs
+hover event          0.71 µs
+hover frame          79 µs avg · 0.12 ms p95
+setComments(100)     0.33 ms   (first call: 1.47 ms)
+scroll frame         0.20 ms avg · 0.28 ms p95   (100 pins)
 idle, on, pins       0 frames/s
-format(100)          0.25 ms
+format(100)          0.19 ms
 ```
 
 It's fast because:
 - **Nothing runs while it's off.** Only the toggle shortcut and the trigger click are listened to, and the overlay is out of the page. It isn't built until first use.
 - **No hit testing of its own.** Hover and click use the element the browser already found to deliver the pointer event. Calling `elementFromPoint` again would cost Chrome over 100 µs on the first call after each frame.
 - **The frame loop sleeps.** It runs only while something moves. It stops after 30 still frames, and scrolling, resizing, the pointer, DOM changes and CSS animations wake it.
-- **No layout thrashing.** Each frame reads every position first, then writes only the values that changed. Popover sizes are measured when their content changes, never during a frame.
+- **No layout thrashing.** Each frame reads every position first, then writes only the values that changed.
+- **Scrolling is one write.** Pins sit at page coordinates in a layer that follows the scroll. Only pins whose page position changed (on a fixed header, in a scrolled panel) are moved, and pins off screen are hidden and left alone. Pins move with `translate`, which needs no layout.
+- **Pointer moves only touch the highlight.** Pins are re-measured only after something that can move them: a scroll, a resize, a DOM change or an animation.
 - **Contained.** The overlay host has `contain: strict`, so its style and layout never spill into the page's.
 - **Cheap renders.** The overlay is parsed from one template, and one listener handles every control. Pins are re-rendered only when a comment changes.
 

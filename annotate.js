@@ -2,9 +2,9 @@
 const d = globalThis.document
 const clamp = (v, a, b) => Math.max(a, Math.min(v, b))
 const esc = (s) => s.replace(/[&<"]/g, (c) => `&#${c.charCodeAt()};`)
-const name = (tag, id, cls) => tag + (id ? "#" + id : cls ? "." + cls.trim().split(/\s+/)[0] : "")
+const name = (tag, id, cls) => tag + (id ? "#" + id : cls?.trim() ? "." + cls.trim().split(/\s/)[0] : "")
 const page = (url) => url.split("#")[0]
-const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
+const uid = () => Math.random().toString(36).slice(2)
 
 export const getElementSelector = (el) => {
   const parts = []
@@ -80,7 +80,7 @@ const CSS_TEXT = `:host{all:initial}*{box-sizing:border-box}[hidden]{display:non
 .R{position:fixed;inset:0;pointer-events:none;font:12px/1.5 system-ui,sans-serif;color-scheme:light dark;color:CanvasText}
 button{font:inherit;color:inherit;background:none;border:0;height:26px;padding:0 8px;border-radius:6px;cursor:pointer}
 button:hover{background:#8882}:focus-visible{outline:2px solid var(--a)}
-.b,.p,.o{position:absolute}
+.b,.p,.o{position:absolute;left:0;top:0}
 .b{border:1px solid var(--a);background:color-mix(in oklab,var(--a) 8%,transparent)}
 .b span{position:absolute;left:-1px;bottom:100%;margin:4px 0;padding:0 5px;border-radius:4px;background:var(--a);color:#fff;font:11px/16px ui-monospace,monospace;white-space:nowrap}
 .b .y{bottom:auto;top:100%}
@@ -105,7 +105,7 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
   let visible = []
   let past = []
   let future = []
-  let enabled, hover, overPin, draft, sel, host, box, label, pins, pop, bar, style, trig, frame, still, moved, flashTimer, pinKey
+  let enabled, hover, overPin, draft, sel, host, box, label, pins, pop, bar, style, trig, frame, still, moved, flashTimer, pinKey, pinFrames, pinEls
   let href = location.href
 
   try {
@@ -173,6 +173,7 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
       pins.innerHTML = visible
         .map((t, i) => `<button class="p${t.status == "open" ? "" : " v"}${t.id == sel ? " s" : ""}" data-id="${esc(t.id)}" title="${esc(t.messages[0].text)}">${i + 1}</button>`)
         .join("")
+      pinEls = [...pins.children]
     }
     if (!draft) {
       pop.hidden = !t
@@ -205,6 +206,10 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     draft = null
     render()
   }
+  const closeCard = () => {
+    sel = null
+    render()
+  }
   const submit = (ta) => {
     const text = ta.value.trim()
     if (!text) return
@@ -217,9 +222,10 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     commit([...comments, t])
   }
 
-  // Frame loop: every read, then only the writes that change something. Sleeps when nothing moves.
-  const wake = () => {
+  // Frame loop: reads, then only writes that change something; sleeps when still. Pointer moves skip pins.
+  const wake = (all) => {
     still = 0
+    if (all !== 0) pinFrames = 30
     frame ||= enabled && requestAnimationFrame(tick)
   }
   const set = (o, k, v) => {
@@ -228,11 +234,13 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
       moved = 1
     }
   }
+  // `translate`: no layout, and unlike `transform`, not scaled by the pin's hover `scale`.
   const pos = (n, x, y, w, h, s = n.style) => {
-    if (n._x !== x || n._y !== y) (s.left = (n._x = x) + "px"), (s.top = (n._y = y) + "px"), (moved = 1)
+    if (n._x !== x || n._y !== y) (s.translate = `${(n._x = x)}px ${(n._y = y)}px`), (moved = 1)
     if (w != null && (n._w !== w || n._h !== h)) (s.width = (n._w = w) + "px"), (s.height = (n._h = h) + "px"), (moved = 1)
   }
-  const at = (r, a) => [r.left + r.width * (a?.x ?? 1), r.top + r.height * (a?.y ?? 0)]
+
+  const at = (r, a) => (r ? [r.left + r.width * (a?.x ?? 1), r.top + r.height * (a?.y ?? 0)] : [])
 
   function tick() {
     frame = moved = 0
@@ -244,30 +252,41 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     if (draft && !draft.el.isConnected) closeDraft()
     const h = draft ? draft.el : hover?.isConnected && hover
     const hr = h && h.getBoundingClientRect()
-    const rects = visible.map((t) => elementFor(t)?.getBoundingClientRect())
+    const rects = pinFrames > 0 && visible.map((t) => elementFor(t)?.getBoundingClientRect())
     const t = draft || visible.find((t) => t.id == sel)
     const tr = t && ((draft ? draft.el : elementFor(t))?.getBoundingClientRect() || t.target.rect)
     const pw = pop.offsetWidth
     const ph = pop.offsetHeight
+    // innerWidth after a write would recompute style.
+    const W = innerWidth
+    const H = innerHeight
+    const sx = scrollX
+    const sy = scrollY
 
     set(box, "hidden", !hr)
     if (hr) {
+      if (label._el != h || box._w != hr.width || box._h != hr.height)
+        label.textContent = `${name(h.localName, h.id, h.getAttribute("class"))} ${Math.round(hr.width)} × ${Math.round(hr.height)}`
+      label._el = h
       pos(box, hr.left, hr.top, hr.width, hr.height)
-      set(label, "textContent", `${name(h.localName, h.id, h.getAttribute("class"))} ${Math.round(hr.width)} × ${Math.round(hr.height)}`)
       set(label, "className", hr.top < 24 ? "y" : "")
       set(label, "hidden", !!overPin)
     }
-    rects.forEach((r, i) => {
-      const p = pins.children[i]
-      set(p, "hidden", !r)
-      if (r) {
-        const [x, y] = at(r, visible[i].target.anchor)
-        pos(p, x - 2, y - 22)
-      }
-    })
+    const before = moved
+    moved = 0
+    // Pins: page coordinates in a layer that follows the scroll, so scrolling is one write. Off screen: hidden.
+    if (rects) pos(pins, -sx, -sy)
+    for (let i = 0; rects && i < rects.length; i++) {
+      const [x, y] = at(rects[i], visible[i].target.anchor)
+      const on = x > -24 && x < W && y > 0 && y < H + 24
+      set(pinEls[i], "hidden", !on)
+      if (on) pos(pinEls[i], Math.round(x + sx) - 2, Math.round(y + sy) - 22)
+    }
+    pinFrames = moved ? 30 : pinFrames - 1
+    moved ||= before
     if (tr) {
       const [x, y] = at(tr, t.target.anchor)
-      pos(pop, clamp(x + 20 + pw > innerWidth - 8 ? x - 20 - pw : x + 20, 8, innerWidth - pw - 8), clamp(y - 16, 8, innerHeight - ph - 8))
+      pos(pop, clamp(x + 20 + pw > W - 8 ? x - 20 - pw : x + 20, 8, W - pw - 8), clamp(y - 16, 8, H - ph - 8))
     }
     still = moved ? 0 : still + 1
     if (enabled && still < 30) frame = requestAnimationFrame(tick)
@@ -282,7 +301,7 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     e.preventDefault()
     e.stopImmediatePropagation()
   }
-  // The event's target was already hit-tested by the browser: elementFromPoint would cost 100+ µs a frame.
+  // The browser already hit-tested the target; elementFromPoint would cost 100+ µs a frame.
   const pick = (e) => {
     const n = e.composedPath()[0]
     return n == d.body || n == d.documentElement ? null : n
@@ -292,13 +311,13 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     const n = e.composedPath()[0]
     overPin = e.target == host && n.dataset?.id
     if (!draft) hover = overPin ? elementFor(comments.find((t) => t.id == overPin)) : ours(e) ? null : pick(e)
-    wake()
+    wake(0)
   }
   const onDown = (e) => {
     if (ours(e)) return
     block(e)
     if (draft) return pop.firstChild.value.trim() || closeDraft()
-    if (sel) return (sel = null), render()
+    if (sel) return closeCard()
     const el = !e.button && pick(e)
     if (el) openDraft(el, e)
   }
@@ -309,18 +328,20 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     }
     if (!enabled) return
     if (!e.composedPath().includes(host)) return block(e)
-    const a = e.composedPath()[0].closest("[data-a],[data-id]")
-    const k = a?.dataset.a
-    if (a?.dataset.id) {
+    const { a, id } = e.composedPath()[0].closest("[data-a],[data-id]")?.dataset || {}
+    if (id) {
       draft = null
-      sel = sel == a.dataset.id ? null : a.dataset.id
+      sel = sel == id ? null : id
       render()
-    } else if (k == "copy") copy()
-    else if (k == "all") resolveAll()
-    else if (k == "done") setEnabled(false)
-    else if (k == "close") (sel = null), render()
-    else if (k == "del") remove()
-    else if (k == "res") update(sel, (t) => ({ ...t, status: t.status == "open" ? "resolved" : "open" }))
+    } else
+      ({
+        copy,
+        all: resolveAll,
+        done: () => setEnabled(false),
+        close: closeCard,
+        del: remove,
+        res: () => update(sel, (t) => ({ ...t, status: t.status == "open" ? "resolved" : "open" })),
+      })[a]?.()
   }
   const swallow = (e) => enabled && !ours(e) && block(e)
   const onKey = (e) => {
@@ -340,7 +361,7 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     }
     if (k == "escape" && enabled) {
       block(e)
-      return draft ? closeDraft() : sel ? ((sel = null), render()) : setEnabled(false)
+      return draft ? closeDraft() : sel ? closeCard() : setEnabled(false)
     }
     if (!enabled || (typing && k != "k")) return
     if (cmd && (k == "k" || k == "z")) {
@@ -363,7 +384,6 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     enabled = on
     if (!host) {
       host = d.createElement("neueface-annotate")
-      // contain: strict keeps the overlay's style and layout out of the page's.
       host.style.cssText = `position:fixed;inset:0;contain:strict;pointer-events:none;z-index:2147483600;--a:${accentColor}`
       const root = host.attachShadow({ mode: "open" })
       root.innerHTML = `<style>${CSS_TEXT}</style><div class=R><div class=b hidden><span></span></div><div></div><div class=o hidden role=dialog></div><div class=w hidden role=toolbar></div></div>`

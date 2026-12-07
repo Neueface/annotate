@@ -168,6 +168,35 @@
         a.destroy()
       })
 
+      await test("on page scroll, pins follow page elements and stay on fixed ones; off screen they hide", async () => {
+        reset()
+        fixture.insertAdjacentHTML("beforeend", `<nav style="position: fixed; top: 100px; left: 300px; width: 80px; height: 20px">Fixed</nav><div style="height: 3000px"></div>`)
+        const a = make({ storageKey: false })
+        const nav = fixture.querySelector("nav")
+        const title = fixture.querySelector("h1")
+        a.setComments([
+          { ...thread("f", ["Fixed"]), target: captureTarget(nav, { x: 0, y: 0 }) },
+          { ...thread("t", ["Title"]), target: captureTarget(title, { x: 0, y: 0 }) },
+        ])
+        a.enable()
+        await frame()
+        await frame()
+        const [fixedPin, titlePin] = document.querySelector("neueface-annotate").shadowRoot.querySelectorAll(".p")
+        const top = (el) => Math.round(el.getBoundingClientRect().top)
+        const fixedBefore = top(fixedPin)
+        const offset = top(titlePin) - top(title)
+        scrollTo(0, 60)
+        await frame()
+        await frame()
+        equal(top(fixedPin), fixedBefore)
+        equal(top(titlePin) - top(title), offset)
+        scrollTo(0, 2000)
+        await frame()
+        await frame()
+        equal([fixedPin.hidden, titlePin.hidden], [false, true])
+        scrollTo(0, 0)
+      })
+
       await test("destroy removes the overlay and every listener", () => {
         const a = make({ storageKey: false })
         a.enable()
