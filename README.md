@@ -2,7 +2,7 @@
 
 A tiny inspect-and-comment layer for any interface. It's [Mesurer](https://mesurer.dev) with only the comments kept: point at an element, leave a note, and copy every note for your coding agent.
 
-- **One file, no dependencies, no build.** `annotate.js` is a plain ES module with its CSS inside. Works in React, Vue, Svelte or plain HTML.
+- **One file, no dependencies, no build.** `annotate.js` is a plain ES module with its CSS inside. It's 11.2 KB gzipped as written. Works in React, Vue, Svelte or plain HTML.
 - **No toolbar to fit into your UI.** You give it a trigger (your own button, `M`, or a call to `toggle()`).
 - **Its styles can't clash with yours.** Everything renders in a shadow root, so page CSS doesn't leak in or out. Light and dark follow the system.
 - **Done comments get out of the way.** Resolved comments are hidden by default; the comment list shows open, resolved or all of them.
@@ -59,7 +59,7 @@ These are Mesurer's comment commands. Hover or focus a control to see its toolti
 | `⇧⌘K` / `Ctrl+Shift+K` | Resolves all open comments |
 | `Backspace` / `Delete` | Deletes the open thread when focus is outside a text field |
 | `⌘Z` / `⇧⌘Z` or `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / redo comment changes when focus is outside a text field |
-| `Esc` | Closes the comment box or thread; pressed again, turns annotate mode off |
+| `Esc` | Closes one layer at a time: the shortcut list, a delete confirmation or menu, an edit, the comment box or thread, the comment list, then annotate mode |
 
 ## Options
 
@@ -84,19 +84,19 @@ annotate.destroy()
 
 ## Benchmark
 
-Open `bench.html` from any static server. It loads `annotate.js` as written (not minified) on a page with 2,000 elements and 100 pinned comments. Fast operations are measured in batches of hundreds and averaged. Below is the median of 7 runs in headless Chromium before the comment UI redesign. Timings vary by about ±30% with machine load, so compare versions in the same session, cross-origin isolated so timings are precise to 5 µs:
+Open `bench.html` from any static server. It loads `annotate.js` as written (not minified) on a page with 2,000 elements and 100 pinned comments. Fast operations are measured in batches of hundreds and averaged. Below is the median of 5 runs in headless Chromium. Timings vary by about ±30% with machine load, so compare versions in the same session, cross-origin isolated so timings are precise to 5 µs:
 
 ```
-size                 17.2 KB · 6.5 KB gz
-createAnnotate()     4 µs      (overlay not built until first enable)
-first enable()       0.94 ms   (builds the overlay)
-enable()/disable()   10 µs
-hover event          0.71 µs
-hover frame          79 µs avg · 0.12 ms p95
-setComments(100)     0.33 ms   (first call: 1.47 ms)
-scroll frame         0.20 ms avg · 0.28 ms p95   (100 pins)
+size                 32.5 KB · 11.2 KB gz
+createAnnotate()     11 µs     (overlay not built until first enable)
+first enable()       1.2 ms    (builds the overlay)
+enable()/disable()   22 µs
+hover event          0.33 µs
+hover frame          47 µs avg · 75 µs p95
+setComments(100)     0.15 ms   (first call: 0.65 ms)
+scroll frame         0.15 ms avg · 0.25 ms p95   (100 pins)
 idle, on, pins       0 frames/s
-format(100)          0.19 ms
+format(100)          0.11 ms
 ```
 
 It's fast because:
