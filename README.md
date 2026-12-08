@@ -2,11 +2,11 @@
 
 A tiny inspect-and-comment layer for any interface. It's [Mesurer](https://mesurer.dev) with only the comments kept: point at an element, leave a note, and copy every note for your coding agent.
 
-- **One file, no dependencies, no build.** `annotate.js` is a plain ES module with its CSS inside. It's 12.9 KB gzipped as written, 10.3 KB minified: [5–18× smaller than react-grab, agentation and Mesurer](COMPARISON.md). Works in React, Vue, Svelte or plain HTML.
+- **One file, no dependencies, no build.** `annotate.js` is a plain ES module with its CSS inside. It's 13.3 KB gzipped as written, 10.5 KB minified: [5–17× smaller than react-grab, agentation and Mesurer](COMPARISON.md). Works in React, Vue, Svelte or plain HTML.
 - **No toolbar to fit into your UI.** You give it a trigger (your own button, `M`, or a call to `toggle()`).
 - **Its styles can't clash with yours.** Everything renders in a shadow root, so page CSS doesn't leak in or out. Light and dark follow the system.
 - **Done comments get out of the way.** Resolved comments are hidden by default. The comment list shows open, resolved or all of them, from every page, and you can search it.
-- **Comments stay put.** Pins follow their element as the page scrolls and changes, including inside shadow roots and same-origin iframes. A comment re-attaches only to an element with the same tag and text, so it doesn't jump to a neighbour when the page changes. Comments are saved in localStorage and stay in sync across tabs.
+- **Comments stay put.** Pins follow their element as the page scrolls and changes, including inside shadow roots and same-origin iframes. A comment re-attaches to an element with the same tag and text (numbers and a changed ending are allowed), so it doesn't jump to a neighbour when the page changes. Pins hide when their element is scrolled out of view, including out of a scrolled panel or iframe. Comments are saved in localStorage and stay in sync across tabs.
 - **Same commands and export as Mesurer.** Comments are grouped by URL and viewport, with each element's selector and text.
 - **Fast.** No listeners and no DOM until it's first turned on. See [Benchmark](#benchmark).
 
@@ -97,7 +97,7 @@ Comments are plain JSON, the same shape as Mesurer's, so threads move between th
   target: {
     url, viewport: { width, height },
     selector, shadowPath,   // shadowPath: selectors of the shadow hosts and iframes on the way, outermost first
-    tagName, textSnippet,   // checked when re-attaching: same tag, same text
+    tagName, textSnippet,   // checked when re-attaching: same tag, same text (Mesurer's format)
     htmlPreview, attributes, styles, rect, anchor, documentPoint,
   },
 }
@@ -110,16 +110,16 @@ A comment is shown on the page whose URL matches its `target.url`, ignoring the 
 Open `bench.html` from any static server. It loads `annotate.js` as written (not minified) on a page with 2,000 elements and 100 pinned comments. Fast operations are measured in batches of hundreds and averaged. Below is the median of 5 runs in headless Chromium. Timings vary by about ±30% with machine load, so compare versions in the same session, cross-origin isolated so timings are precise to 5 µs:
 
 ```
-size                 38.0 KB · 12.9 KB gz
-createAnnotate()     11 µs     (overlay not built until first enable)
-first enable()       1.1 ms    (builds the overlay)
-enable()/disable()   28 µs
-hover event          0.46 µs
-hover frame          61 µs avg · 95 µs p95
-setComments(100)     0.31 ms   (first call: 2.0 ms)
-scroll frame         0.21 ms avg · 0.42 ms p95   (100 pins)
+size                 39.0 KB · 13.3 KB gz
+createAnnotate()     15 µs     (overlay not built until first enable)
+first enable()       1.4 ms    (builds the overlay)
+enable()/disable()   13 µs
+hover event          0.49 µs
+hover frame          51 µs avg · 75 µs p95
+setComments(100)     0.18 ms   (first call: 0.56 ms)
+scroll frame         61 µs avg · 85 µs p95   (100 pins)
 idle, on, pins       0 frames/s
-format(100)          0.16 ms
+format(100)          51 µs
 ```
 
 It's fast because:
@@ -127,10 +127,11 @@ It's fast because:
 - **No hit testing of its own.** Hover and click use the element the browser already found to deliver the pointer event. Calling `elementFromPoint` again would cost Chrome over 100 µs on the first call after each frame.
 - **The frame loop sleeps.** It runs only while something moves. It stops after 30 still frames, and scrolling, resizing, the pointer, DOM changes and CSS animations wake it.
 - **No layout thrashing.** Each frame reads every position first, then writes only the values that changed.
+- **Pins out of view cost nothing.** An IntersectionObserver tells which commented elements are out of view, also inside scrolled panels and iframes, so their positions aren't read each frame.
 - **Scrolling is one write.** Pins sit at page coordinates in a layer that follows the scroll. Only pins whose page position changed (on a fixed header, in a scrolled panel) are moved, and pins off screen are hidden and left alone. Pins move with `translate`, which needs no layout.
 - **Pointer moves only touch the highlight.** Pins are re-measured only after something that can move them: a scroll, a resize, a DOM change or an animation.
 - **Contained.** The overlay host has `contain: strict`, so its style and layout never spill into the page's.
-- **Missing elements aren't searched for every frame.** A comment whose element isn't found is looked up again only after the DOM changes.
+- **Missing elements aren't searched for every frame.** A comment whose element isn't found is looked up again only after the DOM changes, at most 5 times a second.
 - **Cheap renders.** The overlay is parsed from one template, and one listener handles every control. Pins are re-rendered only when a comment changes.
 
 ## Files

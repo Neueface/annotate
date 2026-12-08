@@ -4,7 +4,14 @@ const clamp = (v, a, b) => Math.max(a, Math.min(v, b))
 const esc = (s) => s.replace(/[&<"]/g, (c) => `&#${c.charCodeAt()};`)
 const page = (url) => url.split("#")[0]
 const uid = () => Math.random().toString(36).slice(2)
-const snip = (el) => (el.textContent || "").slice(0, 2000).replace(/\s+/g, " ").trim().slice(0, 240)
+const snip = (el) => (el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 240)
+// Same text, give or take numbers and an edited ending ("Cart (3)" → "Cart (4)").
+const near = (a, b, i = 0) => {
+  a = a.replace(/\d+/g, 0)
+  b = b.replace(/\d+/g, 0)
+  while (i < a.length && a[i] == b[i]) i++
+  return i * 2 >= Math.max(a.length, b.length)
+}
 
 export const getElementSelector = (el) => {
   const parts = []
@@ -24,6 +31,7 @@ export const getElementSelector = (el) => {
 // Same shape as Mesurer's, so comments move between the two.
 export const captureTarget = (el, { x, y }) => {
   const { left, top, width, height } = el.getBoundingClientRect()
+  const w = el.ownerDocument.defaultView
   const attributes = {}
   const shadowPath = []
   for (const a of el.attributes) if (!/^on|^style$/.test(a.name)) attributes[a.name] = a.value.slice(0, 240)
@@ -41,7 +49,7 @@ export const captureTarget = (el, { x, y }) => {
     styles: "",
     rect: { left, top, width, height },
     anchor: { x: width ? clamp((x - left) / width, 0, 1) : 0.5, y: height ? clamp((y - top) / height, 0, 1) : 0.5 },
-    documentPoint: { x: x + scrollX, y: y + scrollY },
+    documentPoint: { x: x + w.scrollX, y: y + w.scrollY },
   }
 }
 
@@ -51,11 +59,12 @@ export const resolveTarget = (t) => {
   try {
     let root = d
     for (const h of t.shadowPath || []) if (!(root = find(root, h)) || !(root = root.shadowRoot || root.contentDocument)) return null
-    const tag = (el) => el?.localName == t.tagName
-    const ok = (el) => tag(el) && (!t.textSnippet || snip(el) == t.textSnippet)
+    const s = t.textSnippet || ""
     const el = find(root, t.selector)
-    // nth-of-type drifts when siblings come and go, so the text must match too; else look for the same tag and text.
-    return ok(el) ? el : t.textSnippet ? [...root.querySelectorAll(CSS.escape(t.tagName))].find(ok) || null : tag(el) ? el : null
+    const ok = el?.localName == t.tagName
+    if (ok && snip(el) == s) return el
+    // nth-of-type drifts when siblings come and go: first look for the same tag with the same text.
+    return (s && [...root.querySelectorAll(CSS.escape(t.tagName))].find((n) => snip(n) == s)) || (ok && near(snip(el), s) ? el : null)
   } catch {
     return null
   }
@@ -154,6 +163,7 @@ const svg = (p, s = 14) =>
 const more = (label) => `<button type=button class=i data-a=more data-tip=More aria-label="${label}" aria-expanded=false>${svg(`<path d="M3 8h0m5 0h0m5 0h0" stroke-width=2.2 />`, 12)}</button>`
 const composer = (placeholder, label) =>
   `<div class=c><textarea rows=1 placeholder="${placeholder}" aria-label="${label}"></textarea><button type=button data-a=send data-tip="${label}" data-nl aria-label="${label}" disabled>${svg(`<path d="M8 13V3M4.3 6.7 8 3l3.7 3.7"/>`)}</button></div>`
+const replies = (r) => `${r} ${r == 1 ? "reply" : "replies"}`
 const ago = (t) => {
   const m = ((Date.now() - t) / 6e4) | 0
   const h = (m / 60) | 0
@@ -223,7 +233,7 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
   }
   // Another tab saved: take its comments. Undo history would now undo that tab's work, so it goes.
   const onStorage = (e) => {
-    if (e.key == storageKey && storageKey) {
+    if (storageKey && (e.key ?? storageKey) == storageKey) {
       past = []
       future = []
       comments = load()
@@ -249,10 +259,16 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
   // Misses are cached until the DOM changes, so a missing target isn't searched for every frame.
   const elementFor = (t) => {
     let el = els.get(t.id)
-    if (el === undefined || (el && !el.isConnected)) els.set(t.id, (el = resolveTarget(t.target)))
+    if (el === undefined || (el && !el.isConnected)) els.set(t.id, (el = resolveTarget(t.target))), el && io.observe(el)
     return el
   }
   const retry = () => els.forEach((v, k) => v || els.delete(k))
+  // Elements scrolled out of view, also inside a scrolled panel or iframe; the browser works that out off the frame loop.
+  let out = new WeakSet()
+  const io = new IntersectionObserver((es) => {
+    for (const e of es) e.isIntersecting ? out.delete(e.target) : out.add(e.target)
+    wake()
+  })
   // Rect in the top viewport, through any iframes.
   const rect = (el) => {
     const r = el.getBoundingClientRect()
@@ -280,7 +296,7 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     } catch {
       const t = d.createElement("textarea")
       t.value = text
-      ;(host?.shadowRoot || d.body).append(t)
+      ;(enabled ? host.shadowRoot : d.body).append(t)
       t.select()
       const ok = d.execCommand("copy")
       t.remove()
@@ -347,18 +363,8 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     if (t || draft || !visible.some((c) => c.id == preId)) showPre()
     renderList()
     bar.hidden = !enabled
-    bar.innerHTML = `<span>${status()}</span>${btn("copy", "Copy", "Copy for agent", mod + "K")}${btn("all", "✓", "Resolve all", smod + "K")}${btn(
-      "list",
-      svg(`<path d="M3 4.5h10M3 8h10M3 11.5h6"/>`, 16),
-      "Comments",
-      "",
-      listOpen,
-    )}${btn("shortcuts", svg(`<rect x=1.5 y=3.5 width=13 height=9 rx=2 /><path d="M4.5 6.5h0m3.5 0h0m3.5 0h0M5 9.5h6"/>`, 16), "Keyboard shortcuts", "", 0)}${btn(
-      "done",
-      "✕",
-      "Done",
-      toggleKey ? "Esc / " + toggleKey : "Esc",
-    )}`
+    bar.firstChild.textContent = status()
+    bar.children[3].setAttribute("aria-pressed", !!listOpen)
     wake()
   }
 
@@ -379,7 +385,7 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
             const on = page(t.target.url ?? here) == here
             const r = t.messages.length - 1
             const meta = [
-              r && `${r} ${r == 1 ? "reply" : "replies"}`,
+              r && replies(r),
               t.status == "open" || "Resolved",
               on ? !elementFor(t) && "Not found on page" : t.target.url.replace(location.origin, ""),
             ]
@@ -426,6 +432,7 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     const t = { id: uid(), target: draft.target, messages: [m], status: "open", createdAt: now, updatedAt: now }
     const { el, kb } = draft
     els.set(t.id, el)
+    io.observe(el)
     draft = null
     commit([...comments, t])
     kb && focus(el)
@@ -449,7 +456,7 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     const t = id && visible.find((t) => t.id == id)
     const r = t && t.messages.length - 1
     pre.hidden = !t
-    if (t) pre.innerHTML = msg(t.messages[0]) + (r ? `<small>${r} ${r == 1 ? "reply" : "replies"}</small>` : "")
+    if (t) pre.innerHTML = msg(t.messages[0]) + (r ? `<small>${replies(r)}</small>` : "")
     wake(0)
   }
 
@@ -602,7 +609,7 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
       groups &&
       visible.map((t) => {
         const el = elementFor(t)
-        if (!el) return []
+        if (!el || out.has(el)) return []
         let g = groups.get(el)
         if (!g) groups.set(el, (g = { r: rect(el), a: [] }))
         const [x, y] = at(g.r, t.target.anchor)
@@ -791,7 +798,12 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     }
   }
 
-  const observer = new MutationObserver(() => (retry(), wake()))
+  let retryTimer
+  // Looking for a missing element can be costly, so after DOM changes it's retried at most 5 times a second.
+  const observer = new MutationObserver(() => {
+    retryTimer ||= setTimeout(() => ((retryTimer = 0), retry(), wake()), 200)
+    wake()
+  })
   const listen = (on, types, fn, to = globalThis) => types.split(" ").map((t) => (on ? to.addEventListener : to.removeEventListener).call(to, t, fn, true))
   listen(1, "keydown", onKey)
   listen(1, "click", onClick)
@@ -835,12 +847,26 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
         .map((f) => `<button type=button data-f=${f}>${f}</button>`)
         .join("")}</div><input type=search placeholder="Search comments" aria-label="Search comments"><ul></ul><div class=u><button type=button data-a=clear data-tip="Delete all listed">Delete all</button></div>`
       list.oninput = (e) => ((query = e.target.value), renderList())
+      bar.innerHTML = `<span></span>${btn("copy", "Copy", "Copy for agent", mod + "K")}${btn("all", "✓", "Resolve all", smod + "K")}${btn(
+      "list",
+      svg(`<path d="M3 4.5h10M3 8h10M3 11.5h6"/>`, 16),
+      "Comments",
+      "",
+      0,
+    )}${btn("shortcuts", svg(`<rect x=1.5 y=3.5 width=13 height=9 rx=2 /><path d="M4.5 6.5h0m3.5 0h0m3.5 0h0M5 9.5h6"/>`, 16), "Keyboard shortcuts", "", 0)}${btn(
+      "done",
+      "✕",
+      "Done",
+      toggleKey ? "Esc / " + toggleKey : "Esc",
+    )}`
       style = d.createElement("style")
       style.textContent = `[data-annotating],[data-annotating] :not(neueface-annotate){cursor:crosshair!important;user-select:none!important}`
     }
     on ? d.body.append(host) : host.remove()
     on ? hook(1, d) : [...frames.keys()].map((doc) => hook(0, doc))
-    retry()
+    els.clear()
+    io.disconnect()
+    out = new WeakSet()
     on ? observer.observe(d.documentElement, { subtree: true, childList: true, attributes: true, characterData: true }) : observer.disconnect()
     hover = draft = sel = listOpen = null
     render()

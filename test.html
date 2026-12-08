@@ -38,6 +38,10 @@
           throw new Error(`expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`)
       }
       const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()))
+      const until = async (fn) => {
+        for (let i = 0; i < 60 && !fn(); i++) await frame()
+        return fn()
+      }
       const fixture = document.querySelector("#fixture")
       const reset = () => {
         fixture.innerHTML = `
@@ -396,9 +400,76 @@
         const pin = root.querySelector(".p").getBoundingClientRect()
         const fr = f.getBoundingClientRect()
         equal([Math.round(pin.left + 12 - fr.left - 5), Math.round(pin.top + 12 - fr.top - 5)], [61, 41])
+        f.contentDocument.body.style.height = "2000px"
+        f.contentWindow.scrollTo(0, 100)
+        equal(await until(() => root.querySelector(".p").hidden), true)
         equal(f.contentDocument.documentElement.hasAttribute("data-annotating"), true)
         a.disable()
         equal(f.contentDocument.documentElement.hasAttribute("data-annotating"), false)
+      })
+
+      await test("snippets match Mesurer's, even after long whitespace; small text changes keep the element", () => {
+        reset()
+        const box = document.createElement("div")
+        box.innerHTML = " ".repeat(3000) + "<span>Cart (3)</span> items"
+        fixture.append(box)
+        const target = captureTarget(box, { x: 0, y: 0 })
+        equal(target.textSnippet, box.textContent.replace(/\s+/g, " ").trim().slice(0, 240))
+        box.firstElementChild.textContent = "Cart (4)"
+        equal(resolveTarget(target), box)
+        box.textContent = "Something else entirely"
+        equal(resolveTarget(target), null)
+      })
+
+      await test("a pin hides when its element is scrolled out of a panel, and comes back", async () => {
+        reset()
+        const panel = document.createElement("div")
+        panel.style.cssText = "height: 60px; overflow: auto; margin-top: 300px"
+        panel.innerHTML = `<p style="margin: 0">Top</p><div style="height: 400px"></div>`
+        fixture.prepend(panel)
+        const a = make({ storageKey: false })
+        a.setComments([{ ...thread("s", ["In a panel"]), target: captureTarget(panel.firstChild, { x: 0, y: 0 }) }])
+        a.enable()
+        const pin = document.querySelector("neueface-annotate").shadowRoot.querySelector(".p")
+        equal(await until(() => !pin.hidden), true)
+        panel.scrollTop = 200
+        equal(await until(() => pin.hidden), true)
+        panel.scrollTop = 0
+        equal(await until(() => !pin.hidden), true)
+      })
+
+      await test("the bar keeps keyboard focus; copying works with annotate off when the clipboard API fails", async () => {
+        reset()
+        const a = make({ storageKey: false })
+        a.setComments([thread("k", ["Copy me"])])
+        a.enable()
+        const root = document.querySelector("neueface-annotate").shadowRoot
+        const all = root.querySelector("[data-a=all]")
+        all.focus()
+        all.click()
+        equal([root.activeElement == all, a.getComments()[0].status], [true, "resolved"])
+        a.setComments([thread("k", ["Copy me"])])
+        a.disable()
+        const { clipboard } = navigator
+        const exec = document.execCommand
+        let copied
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: () => Promise.reject(new Error("no")) } })
+        document.execCommand = () => ((copied = document.activeElement.localName == "textarea" && document.activeElement.value), true)
+        try {
+          equal(await a.copy(), true)
+        } finally {
+          Object.defineProperty(navigator, "clipboard", { configurable: true, value: clipboard })
+          document.execCommand = exec
+        }
+        equal(copied.includes("Copy me"), true)
+      })
+
+      await test("localStorage.clear() in another tab clears comments here", () => {
+        const a = make({ storageKey: "annotate-clear-test" })
+        a.setComments([thread("x", ["One"])])
+        localStorage.removeItem("annotate-clear-test")
+        window.dispatchEvent(new StorageEvent("storage", { key: null }))
+        equal(a.getComments().length, 0)
       })
 
       await test("destroy removes the overlay and every listener", () => {
