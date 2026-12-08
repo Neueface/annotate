@@ -2,9 +2,10 @@
 
 A tiny inspect-and-comment layer for any interface. It's [Mesurer](https://mesurer.dev) with only the comments kept: point at an element, leave a note, and copy every note for your coding agent.
 
-- **One file, no dependencies, no build.** `annotate.js` is a plain ES module with its CSS inside. It's 6.5 KB gzipped as written. Works in React, Vue, Svelte or plain HTML.
+- **One file, no dependencies, no build.** `annotate.js` is a plain ES module with its CSS inside. Works in React, Vue, Svelte or plain HTML.
 - **No toolbar to fit into your UI.** You give it a trigger (your own button, `M`, or a call to `toggle()`).
 - **Its styles can't clash with yours.** Everything renders in a shadow root, so page CSS doesn't leak in or out. Light and dark follow the system.
+- **Done comments get out of the way.** Resolved comments are hidden by default; the comment list shows open, resolved or all of them.
 - **Comments stay put.** Pins follow their element as the page scrolls and changes. Comments are saved in localStorage.
 - **Same commands and export as Mesurer.** Comments are grouped by URL and viewport, with each element's selector and text.
 - **Fast.** No listeners and no DOM until it's first turned on. See [Benchmark](#benchmark).
@@ -44,19 +45,20 @@ useEffect(() => {
 
 ## Commands
 
-These are Mesurer's comment commands. Every button shows its shortcut in a tooltip, and hovering a pin shows its comment.
+These are Mesurer's comment commands. Hover or focus a control to see its tooltip and any keyboard shortcut. Use the keyboard icon to see all shortcuts, or click it to keep the list open. Hovering a pin previews its comment.
 
 | Shortcut | Action |
 | --- | --- |
 | `M` | Toggle annotate mode (ignored while you're typing in a field) |
-| Hover | Highlights the element and shows its tag, class and size |
+| Hover | Highlights the element |
 | Click | Opens a comment box on that element. The page's own click does not go through |
 | `Enter` / `Shift+Enter` | Sends the comment / adds a new line |
-| Click a pin | Opens the thread, where you can reply, resolve or delete it |
+| Click a pin | Opens the thread. Reply, resolve it, or use the menus to edit messages, copy the selector or delete |
+| Comments button (bar) | Opens the comment list. Show **Open** (default), **Resolved** or **All**; the choice also decides which pins are on the page. Click a comment to scroll to it and open its thread |
 | `⌘K` / `Ctrl+K` | Copies the open comments for an agent |
 | `⇧⌘K` / `Ctrl+Shift+K` | Resolves all open comments |
-| `⌫` / `Delete` | Deletes the open thread |
-| `⌘Z` / `⇧⌘Z` | Undo / redo |
+| `Backspace` / `Delete` | Deletes the open thread when focus is outside a text field |
+| `⌘Z` / `⇧⌘Z` or `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / redo comment changes when focus is outside a text field |
 | `Esc` | Closes the comment box or thread; pressed again, turns annotate mode off |
 
 ## Options
@@ -66,7 +68,7 @@ These are Mesurer's comment commands. Every button shows its shortcut in a toolt
 | `trigger` | — | Element or selector; clicking it toggles annotate mode |
 | `shortcut` | `"m"` | Single key that toggles annotate mode. `false` turns it off |
 | `storageKey` | `"neueface-annotate"` | localStorage key; `false` keeps comments in memory only |
-| `accentColor` | `oklch(0.62 0.18 255)` | Colour of highlights, pins and buttons |
+| `accentColor` | `#0d99ff` (light), `#0c8ce9` (dark) | Colour of highlights, pins and buttons |
 | `onChange(comments)` | | Called whenever comments change. Use it to sync them to your backend |
 | `onToggle(enabled)` | | Called when annotate mode turns on or off |
 
@@ -82,7 +84,7 @@ annotate.destroy()
 
 ## Benchmark
 
-Open `bench.html` from any static server. It loads `annotate.js` as written (not minified) on a page with 2,000 elements and 100 pinned comments. Fast operations are measured in batches of hundreds and averaged. Below, the median of 7 runs in headless Chromium. Timings vary by about ±30% with machine load, so compare versions in the same session, cross-origin isolated so timings are precise to 5 µs:
+Open `bench.html` from any static server. It loads `annotate.js` as written (not minified) on a page with 2,000 elements and 100 pinned comments. Fast operations are measured in batches of hundreds and averaged. Below is the median of 7 runs in headless Chromium before the comment UI redesign. Timings vary by about ±30% with machine load, so compare versions in the same session, cross-origin isolated so timings are precise to 5 µs:
 
 ```
 size                 17.2 KB · 6.5 KB gz

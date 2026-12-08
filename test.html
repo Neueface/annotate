@@ -197,6 +197,39 @@
         scrollTo(0, 0)
       })
 
+      await test("resolved comments hide by default; the list filters Open, Resolved and All and opens a thread", async () => {
+        reset()
+        const a = make({ storageKey: false })
+        const target = captureTarget(fixture.querySelector("button"), { x: 0, y: 0 })
+        a.setComments([
+          { ...thread("o", ["Still open"]), target },
+          { ...thread("r", ["Done"]), target, status: "resolved" },
+        ])
+        a.enable()
+        const root = document.querySelector("neueface-annotate").shadowRoot
+        const pinTexts = () => [...root.querySelectorAll(".p")].map((p) => p.textContent)
+        const items = () => [...root.querySelectorAll(".l li b")].map((b) => b.textContent)
+        equal(pinTexts(), ["1"])
+        root.querySelector("[data-a=list]").click()
+        equal(root.querySelector(".l").hidden, false)
+        equal(items(), ["1. Still open"])
+        root.querySelector("[data-f=resolved]").click()
+        equal([pinTexts(), items()], [["2"], ["2. Done"]])
+        root.querySelector("[data-f=all]").click()
+        equal([pinTexts(), items()], [["1", "2"], ["1. Still open", "2. Done"]])
+        root.querySelector("[data-f=open]").click()
+        root.querySelector("[data-f=resolved]").click()
+        root.querySelector(".l li button").click()
+        equal(root.querySelector(".o").hidden, false)
+        root.querySelector("[data-a=res]").click()
+        equal(a.getComments().map((c) => c.status), ["open", "open"])
+        equal(pinTexts(), ["2"]) // the open thread stays even when the filter hides it
+        key({ key: "Escape" })
+        equal([root.querySelector(".o").hidden, root.querySelector(".l").hidden, a.enabled], [true, false, true])
+        key({ key: "Escape" })
+        equal([root.querySelector(".l").hidden, a.enabled], [true, true])
+      })
+
       await test("destroy removes the overlay and every listener", () => {
         const a = make({ storageKey: false })
         a.enable()
