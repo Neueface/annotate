@@ -2,7 +2,7 @@
 
 A tiny inspect-and-comment layer for any interface. It's [Mesurer](https://mesurer.dev) with only the comments kept: point at an element, leave a note, and copy every note for your coding agent.
 
-- **One file, no dependencies, no build.** `annotate.js` is a plain ES module with its CSS inside. It's 11.2 KB gzipped as written. Works in React, Vue, Svelte or plain HTML.
+- **One file, no dependencies, no build.** `annotate.js` is a plain ES module with its CSS inside. It's 11.2 KB gzipped as written, 9.2 KB minified: [5–19× smaller than react-grab, agentation and Mesurer](COMPARISON.md). Works in React, Vue, Svelte or plain HTML.
 - **No toolbar to fit into your UI.** You give it a trigger (your own button, `M`, or a call to `toggle()`).
 - **Its styles can't clash with yours.** Everything renders in a shadow root, so page CSS doesn't leak in or out. Light and dark follow the system.
 - **Done comments get out of the way.** Resolved comments are hidden by default; the comment list shows open, resolved or all of them.
@@ -55,7 +55,7 @@ These are Mesurer's comment commands. Hover or focus a control to see its toolti
 | `Enter` / `Shift+Enter` | Sends the comment / adds a new line |
 | Click a pin | Opens the thread. Reply, resolve it, or use the menus to edit messages, copy the selector or delete |
 | Comments button (bar) | Opens the comment list. Show **Open** (default), **Resolved** or **All**; the choice also decides which pins are on the page. Click a comment to scroll to it and open its thread |
-| `⌘K` / `Ctrl+K` | Copies the open comments for an agent |
+| `⌘K` / `Ctrl+K` | Copies the open comments for an agent, in Mesurer's format. Like Mesurer, it works whenever there are comments, even with annotate mode off or while typing |
 | `⇧⌘K` / `Ctrl+Shift+K` | Resolves all open comments |
 | `Backspace` / `Delete` | Deletes the open thread when focus is outside a text field |
 | `⌘Z` / `⇧⌘Z` or `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / redo comment changes when focus is outside a text field |
@@ -118,5 +118,6 @@ It's fast because:
 | `index.html` | Playground |
 | `test.html` | Tests: open it, results show on the page |
 | `bench.html` | Benchmark: open it, results show on the page |
+| `COMPARISON.md` | Size against react-grab, agentation and Mesurer |
 
 Modules need a server, not `file://`. Any static server works, for example `python3 -m http.server` in this folder, then http://localhost:8000.

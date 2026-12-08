@@ -7,15 +7,17 @@ const uid = () => Math.random().toString(36).slice(2)
 
 export const getElementSelector = (el) => {
   const parts = []
-  for (; el && el != d.documentElement; el = el.parentElement) {
-    if (el.id) {
-      parts.unshift(`${el.localName}#${CSS.escape(el.id)}`)
+  const tag = el.tagName.toLowerCase()
+  for (let n = el; n && n != d.documentElement; n = n.parentElement) {
+    const t = n.tagName.toLowerCase()
+    if (n.id) {
+      parts.unshift(`${t}#${CSS.escape(n.id)}`)
       break
     }
-    const same = [...(el.parentElement || el.getRootNode()).children].filter((s) => s.localName == el.localName)
-    parts.unshift(same.length > 1 ? `${el.localName}:nth-of-type(${same.indexOf(el) + 1})` : el.localName)
+    const same = [...(n.parentElement || n.getRootNode()).children].filter((s) => s.tagName == n.tagName)
+    parts.unshift(same.length > 1 ? `${t}:nth-of-type(${same.indexOf(n) + 1})` : t)
   }
-  return parts.join(" > ")
+  return parts.join(" > ") || tag
 }
 
 // Same shape as Mesurer's, so comments move between the two.
@@ -54,21 +56,22 @@ export const resolveTarget = (t) => {
   }
 }
 
+// Mesurer's text, character for character: comments grouped under the page and window size they were left in.
 export const formatCommentsForAgent = (comments, url = "", viewport) => {
-  const groups = {}
+  const groups = new Map()
   let n = 0
   for (const c of comments) {
-    const { url: u = url, viewport: v = viewport } = c.target
-    ;(groups[[u && "URL: " + u, v && `Viewport: ${v.width} × ${v.height} CSS px`].filter(Boolean).join("\n")] ||= []).push(c)
+    const u = c.target.url ?? url
+    const v = c.target.viewport ?? viewport
+    const place = [u ? "URL: " + u : "", v ? `Viewport: ${v.width} × ${v.height} CSS px` : ""].filter(Boolean).join("\n")
+    groups.set(place, [...(groups.get(place) || []), c])
   }
-  return Object.entries(groups)
+  return [...groups]
     .flatMap(([place, list]) => [
       place,
       ...list.map(
         ({ messages: m, target: t }) =>
-          `${++n}. ${m.length == 1 ? m[0].text : m.map((x) => "- " + x.text).join("\n")}\n[<${t.tagName}>${t.textSnippet}</${t.tagName}> selector: \`${
-            t.shadowPath?.length ? t.shadowPath.join(" >>> ") + " >>> " : ""
-          }${t.selector}\`]`,
+          `${++n}. ${m.length == 1 ? m[0].text : m.map((x) => "- " + x.text).join("\n")}\n[<${t.tagName}>${t.textSnippet || ""}</${t.tagName}> selector: \`${t.selector}\`]`,
       ),
     ])
     .filter(Boolean)
@@ -683,6 +686,10 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     const cmd = e.metaKey || e.ctrlKey
     const k = e.key.toLowerCase()
     const t = e.composedPath()[0]
+    if (k == "k" && cmd && !e.altKey && comments.length) {
+      block(e)
+      return e.shiftKey ? resolveAll() : copy()
+    }
     if (k == "enter" && !e.shiftKey && !e.isComposing && host && t.getRootNode() == host.shadowRoot && t.localName == "textarea") return e.preventDefault(), submit(t)
     if (k == shortcut && !cmd && !e.altKey && !typing) return e.preventDefault(), setEnabled(!enabled)
     if (k == "escape" && enabled) {
@@ -692,10 +699,10 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
       const ed = pop.querySelector(".z .c")
       return sel && !askEl().hidden ? ask() : sel && !menuEl().hidden ? closeMenu(1) : ed ? cancelEdit(ed) : draft ? closeDraft() : sel ? closeCard() : listOpen ? ((listOpen = 0), render()) : setEnabled(false)
     }
-    if (!enabled || (typing && k != "k")) return
-    if (cmd && (k == "k" || k == "z")) {
+    if (!enabled || typing) return
+    if (cmd && k == "z") {
       block(e)
-      return k == "k" ? (e.shiftKey ? resolveAll() : copy()) : e.shiftKey ? travel(future, past) : travel(past, future)
+      return e.shiftKey ? travel(future, past) : travel(past, future)
     }
     if (sel && !cmd && (k == "backspace" || k == "delete")) {
       block(e)

@@ -107,6 +107,62 @@
         )
       })
 
+      // Mesurer's own export tests (packages/mesurer/comments/export.test.ts), same expected text.
+      {
+        const PAGE = "https://example.com/pricing"
+        const PHONE = { width: 375, height: 667 }
+        const WINDOW = { width: 1512, height: 857 }
+        const TARGET = "[<h1>Pricing</h1> selector: `main > h1`]"
+        const c = (text, target = {}, replies = []) => ({
+          id: text,
+          target: { selector: "main > h1", tagName: "h1", textSnippet: "Pricing", htmlPreview: "", attributes: {}, styles: "", rect: { left: 0, top: 0, width: 100, height: 20 }, documentPoint: { x: 0, y: 0 }, ...target },
+          messages: [text, ...replies].map((m) => ({ id: m, role: "user", text: m, createdAt: 0 })),
+          status: "open",
+          createdAt: 0,
+          updatedAt: 0,
+        })
+        await test("Mesurer format: page and window size, then the comment", () =>
+          equal(formatCommentsForAgent([c("Too big.", { url: PAGE, viewport: PHONE })]), [`URL: ${PAGE}\nViewport: 375 × 667 CSS px`, `1. Too big.\n${TARGET}`].join("\n\n")))
+        await test("Mesurer format: grouped by place in first-seen order, numbered as listed", () => {
+          const tablet = { width: 820, height: 1180 }
+          equal(
+            formatCommentsForAgent([c("First.", { url: PAGE, viewport: PHONE }), c("Second.", { url: PAGE, viewport: tablet }), c("Third.", { url: PAGE, viewport: PHONE })]),
+            [`URL: ${PAGE}\nViewport: 375 × 667 CSS px`, `1. First.\n${TARGET}`, `2. Third.\n${TARGET}`, `URL: ${PAGE}\nViewport: 820 × 1180 CSS px`, `3. Second.\n${TARGET}`].join("\n\n"),
+          )
+        })
+        await test("Mesurer format: old comments go under the window's own place", () =>
+          equal(formatCommentsForAgent([c("Old."), c("New.", { url: PAGE, viewport: WINDOW })], PAGE, WINDOW), [`URL: ${PAGE}\nViewport: 1512 × 857 CSS px`, `1. Old.\n${TARGET}`, `2. New.\n${TARGET}`].join("\n\n")))
+        await test("Mesurer format: replies listed under the first message", () =>
+          equal(formatCommentsForAgent([c("Too big.", {}, ["Agreed."])]), `1. - Too big.\n- Agreed.\n${TARGET}`))
+      }
+
+      await test("⌘K copies open comments even with annotate mode off and while typing; ⇧⌘K resolves", async () => {
+        reset()
+        const writes = []
+        const real = Object.getOwnPropertyDescriptor(Navigator.prototype, "clipboard")
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t) => writes.push(t) } })
+        try {
+          const a = make({ storageKey: false })
+          const k = (init) => key({ key: "k", code: "KeyK", metaKey: true, ctrlKey: true, ...init })
+          equal(k({}), true) // no comments: the page keeps its own ⌘K
+          a.setComments([thread("x", ["Fix it"], location.href)])
+          equal(k({}), false)
+          await new Promise((r) => setTimeout(r))
+          equal(writes, [a.format()])
+          const input = document.createElement("input")
+          fixture.append(input)
+          input.focus()
+          k({})
+          await new Promise((r) => setTimeout(r))
+          equal(writes.length, 2)
+          k({ shiftKey: true })
+          equal(a.getComments()[0].status, "resolved")
+        } finally {
+          delete navigator.clipboard
+          if (real) Object.defineProperty(Navigator.prototype, "clipboard", real)
+        }
+      })
+
       // ---- the overlay -----------------------------------------------------------------------
 
       await test("click, type, Enter: a comment; ⌘Z/⇧⌘Z undo and redo it", async () => {
