@@ -286,6 +286,121 @@
         equal([root.querySelector(".l").hidden, a.enabled], [true, true])
       })
 
+      await test("a comment stays on its element when siblings move, and is lost when its text is gone", () => {
+        reset()
+        const two = fixture.querySelectorAll("#hero p")[1]
+        const target = captureTarget(two, { x: 0, y: 0 })
+        const p = document.createElement("p")
+        p.textContent = "New"
+        two.before(p) // now p:nth-of-type(2) is "New"
+        equal(resolveTarget(target), two)
+        two.remove()
+        equal(resolveTarget(target), null)
+      })
+
+      await test("the list shows every page newest first, searches, marks missing targets and deletes what it lists", async () => {
+        reset()
+        const a = make({ storageKey: false })
+        const target = captureTarget(fixture.querySelector("button"), { x: 0, y: 0 })
+        a.setComments([
+          { ...thread("a", ["Here"]), target, updatedAt: 1 },
+          { ...thread("b", ["Elsewhere"], "https://example.com/other"), updatedAt: 3 },
+          { ...thread("c", ["Missing", "Reply"]), target: { ...target, selector: "#nope", textSnippet: "Nope" }, updatedAt: 2 },
+        ])
+        a.enable()
+        const root = document.querySelector("neueface-annotate").shadowRoot
+        root.querySelector("[data-a=list]").click()
+        const rows = () => [...root.querySelectorAll(".l li button")].map((b) => [b.querySelector("b").textContent, b.querySelector("small").textContent])
+        equal(rows(), [
+          ["Elsewhere", "https://example.com/other"],
+          ["2. Missing", "1 reply · Not found on page"],
+          ["1. Here", ""],
+        ])
+        const search = root.querySelector(".l input")
+        equal(root.activeElement, search)
+        search.value = "MISS"
+        search.dispatchEvent(new Event("input", { bubbles: true, composed: true }))
+        equal(rows(), [["2. Missing", "1 reply · Not found on page"]])
+        root.querySelector("[data-a=clear]").click()
+        equal(a.getComments().map((c) => c.id), ["a", "b"])
+        equal(root.querySelector(".l li").textContent, "No matching comments")
+        equal(root.querySelector("[data-a=clear]").disabled, true)
+      })
+
+      await test("another tab's save shows up; setComments doesn't call onChange", () => {
+        const changes = []
+        const a = make({ storageKey: "annotate-sync-test", onChange: (list) => changes.push(list.length) })
+        a.setComments([thread("x", ["One"])])
+        equal(changes, [])
+        localStorage.setItem("annotate-sync-test", JSON.stringify([thread("x", ["One"]), thread("y", ["Two"])]))
+        window.dispatchEvent(new StorageEvent("storage", { key: "annotate-sync-test" }))
+        localStorage.removeItem("annotate-sync-test")
+        equal([a.getComments().length, changes], [2, []])
+      })
+
+      await test("Tab and Enter comment on the focused element, with the author's name; focus comes back", () => {
+        reset()
+        const a = make({ storageKey: false, author: "Ana" })
+        a.enable()
+        const save = fixture.querySelector("button")
+        save.focus()
+        key({ key: "Enter" }, save)
+        const root = document.querySelector("neueface-annotate").shadowRoot
+        const textarea = root.querySelector(".o textarea")
+        equal(root.activeElement, textarea)
+        textarea.value = "From the keyboard"
+        key({ key: "Enter" }, textarea)
+        equal(a.getComments().map((c) => [c.target.textSnippet, c.messages[0].author]), [["Save", "Ana"]])
+        equal(document.activeElement, save)
+        save.click()
+        root.querySelector(".p").click()
+        equal(root.querySelector(".o .n b").textContent, "Ana")
+      })
+
+      await test("a touch that may be a scroll does nothing; the tap's click comments", () => {
+        reset()
+        const a = make({ storageKey: false })
+        a.enable()
+        const save = fixture.querySelector("button")
+        let clicked = false
+        save.onclick = () => (clicked = true)
+        const root = document.querySelector("neueface-annotate").shadowRoot
+        const down = new PointerEvent("pointerdown", { bubbles: true, composed: true, cancelable: true, pointerType: "touch" })
+        save.dispatchEvent(down)
+        equal([down.defaultPrevented, root.querySelector(".o").hidden], [false, true])
+        save.click()
+        equal([clicked, root.querySelector(".o").hidden, root.querySelector(".o").className], [false, false, "o g"])
+      })
+
+      await test("same-origin iframes: comment inside one, and the pin sits on the element", async () => {
+        reset()
+        const a = make({ storageKey: false })
+        a.enable()
+        const f = document.createElement("iframe")
+        f.style.cssText = "border: 5px solid; width: 300px; height: 150px"
+        f.srcdoc = "<body style='margin:0'><p id=in style='margin:40px 0 0 60px;width:50px'>Inside</p>"
+        const loaded = new Promise((r) => (f.onload = r))
+        fixture.append(f)
+        await loaded
+        const p = f.contentDocument.querySelector("p")
+        p.dispatchEvent(new f.contentWindow.PointerEvent("pointerdown", { bubbles: true, composed: true, cancelable: true, clientX: 61, clientY: 41 }))
+        const root = document.querySelector("neueface-annotate").shadowRoot
+        const textarea = root.querySelector(".o textarea")
+        textarea.value = "In the frame"
+        key({ key: "Enter" }, textarea)
+        const [c] = a.getComments()
+        equal([c.target.shadowPath, c.target.selector], [["div#fixture > iframe"], "p#in"])
+        equal(resolveTarget(c.target), p)
+        await frame()
+        await frame()
+        const pin = root.querySelector(".p").getBoundingClientRect()
+        const fr = f.getBoundingClientRect()
+        equal([Math.round(pin.left + 12 - fr.left - 5), Math.round(pin.top + 12 - fr.top - 5)], [61, 41])
+        equal(f.contentDocument.documentElement.hasAttribute("data-annotating"), true)
+        a.disable()
+        equal(f.contentDocument.documentElement.hasAttribute("data-annotating"), false)
+      })
+
       await test("destroy removes the overlay and every listener", () => {
         const a = make({ storageKey: false })
         a.enable()

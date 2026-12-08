@@ -4,11 +4,12 @@ const clamp = (v, a, b) => Math.max(a, Math.min(v, b))
 const esc = (s) => s.replace(/[&<"]/g, (c) => `&#${c.charCodeAt()};`)
 const page = (url) => url.split("#")[0]
 const uid = () => Math.random().toString(36).slice(2)
+const snip = (el) => (el.textContent || "").slice(0, 2000).replace(/\s+/g, " ").trim().slice(0, 240)
 
 export const getElementSelector = (el) => {
   const parts = []
   const tag = el.tagName.toLowerCase()
-  for (let n = el; n && n != d.documentElement; n = n.parentElement) {
+  for (let n = el; n && n != n.ownerDocument.documentElement; n = n.parentElement) {
     const t = n.tagName.toLowerCase()
     if (n.id) {
       parts.unshift(`${t}#${CSS.escape(n.id)}`)
@@ -26,14 +27,15 @@ export const captureTarget = (el, { x, y }) => {
   const attributes = {}
   const shadowPath = []
   for (const a of el.attributes) if (!/^on|^style$/.test(a.name)) attributes[a.name] = a.value.slice(0, 240)
-  for (let r = el.getRootNode(); r.host; r = r.host.getRootNode()) shadowPath.unshift(getElementSelector(r.host))
+  // Shadow hosts and same-origin iframes between the document and the element.
+  for (let n = el; (n = n.getRootNode().host || n.ownerDocument.defaultView?.frameElement); ) shadowPath.unshift(getElementSelector(n))
   return {
     url: location.href,
     viewport: { width: innerWidth, height: innerHeight },
     selector: getElementSelector(el),
     shadowPath,
     tagName: el.localName,
-    textSnippet: (el.textContent || "").slice(0, 2000).replace(/\s+/g, " ").trim().slice(0, 240),
+    textSnippet: snip(el),
     htmlPreview: el.cloneNode().outerHTML,
     attributes,
     styles: "",
@@ -48,9 +50,12 @@ const find = (root, s) => (root.host && [...root.children].find((n) => n.matches
 export const resolveTarget = (t) => {
   try {
     let root = d
-    for (const h of t.shadowPath || []) if (!(root = find(root, h)?.shadowRoot)) return null
+    for (const h of t.shadowPath || []) if (!(root = find(root, h)) || !(root = root.shadowRoot || root.contentDocument)) return null
+    const tag = (el) => el?.localName == t.tagName
+    const ok = (el) => tag(el) && (!t.textSnippet || snip(el) == t.textSnippet)
     const el = find(root, t.selector)
-    return el?.localName == t.tagName ? el : null
+    // nth-of-type drifts when siblings come and go, so the text must match too; else look for the same tag and text.
+    return ok(el) ? el : t.textSnippet ? [...root.querySelectorAll(CSS.escape(t.tagName))].find(ok) || null : tag(el) ? el : null
   } catch {
     return null
   }
@@ -105,10 +110,10 @@ button{font:inherit;color:inherit;background:none;border:0;height:26px;min-width
 .k div{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
 .k button{height:auto;padding:4px 8px;border-radius:5px;font-size:11px}
 .k .r{background:#dc2626;color:#fff}.k .r:hover{background:#b91c1c}
-.m{max-height:min(300px,calc(100dvh - 220px));overflow:auto}
+.m{max-height:min(300px,calc(100dvh - 220px));overflow:auto;padding-bottom:4px}
 .n{display:flex;justify-content:space-between;font-size:11px;color:var(--i5)}
 .n b{font-weight:500;color:var(--i7)}
-.y+.y,.m+.c{margin-top:12px}
+.y+.y{margin-top:12px}.m+.c{margin-top:8px}
 .z,.c{position:relative}
 .z>.i{position:absolute;right:0;top:2px;opacity:0}
 .y:hover .i,.z .i:focus-visible,.z [aria-expanded=true]{opacity:1}
@@ -138,6 +143,10 @@ textarea:focus{border-color:var(--a)}
 .l li b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:400}
 .l small,.l p{color:var(--i5);font-size:11px}
 .l p{margin:0;padding:20px 12px;text-align:center}
+.l input{margin:0 4px 4px;height:28px;padding:0 8px;border:1px solid var(--i2);border-radius:5px;background:none;color:inherit;font:inherit;outline:0}
+.l input:focus{border-color:var(--a)}
+.u{display:flex;justify-content:flex-end;margin-top:4px;padding-top:4px;border-top:1px solid var(--i1)}
+.u button{font-size:11px;color:var(--d)}.u button:disabled{opacity:.4}
 @media(forced-colors:active){textarea:focus{border-color:Highlight}}`
 
 const svg = (p, s = 14) =>
@@ -151,12 +160,12 @@ const ago = (t) => {
   const n = h < 24 ? h : (h / 24) | 0
   return m < 1 ? "just now" : m < 60 ? m + " min ago" : `${n} ${h < 24 ? "hour" : "day"}${n == 1 ? "" : "s"} ago`
 }
-const msg = ({ text, createdAt }, i) =>
-  `<div class=y><div class=n><b>You</b>${createdAt ? `<time>${ago(createdAt)}</time>` : ""}</div>${
+const msg = ({ text, createdAt, author }, i) =>
+  `<div class=y><div class=n><b>${esc(author || "You")}</b>${createdAt ? `<time>${ago(createdAt)}</time>` : ""}</div>${
     i == null ? `<p>${esc(text)}</p>` : `<div class=z data-i=${i}><p>${esc(text)}</p>${more("Message actions")}</div>`
   }</div>`
 
-export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface-annotate", accentColor, onChange, onToggle } = {}) {
+export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface-annotate", accentColor, author, onChange, onToggle } = {}) {
   shortcut &&= shortcut.toLowerCase()
   const mac = /Mac|iP/.test(navigator.platform)
   const mod = mac ? "⌘" : "Ctrl+"
@@ -167,6 +176,7 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
   const rows = (r) => r.map(([l, k]) => `<dt>${l}<dd><kbd>${esc(k)}</kbd>`).join("")
   const allRows = rows([
     ...(toggleKey ? [["Toggle annotate mode", toggleKey]] : []),
+    ["Comment on focused element", "Enter"],
     ["Send", "Enter"],
     ["New line", nl],
     ["Copy for agent", mod + "K"],
@@ -181,27 +191,44 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
       pressed == null ? "" : ` aria-pressed=${!!pressed}`
     }>${inner}</button>`
   const els = new Map()
-  let comments = []
+  const frames = new Map()
+  const load = () => {
+    try {
+      const v = storageKey && JSON.parse(localStorage.getItem(storageKey))
+      return (Array.isArray(v) ? v : v?.comments) || []
+    } catch {
+      return []
+    }
+  }
+  let comments = load()
   let visible = []
+  let onPage = []
+  let listed = []
+  let query = ""
   let past = []
   let future = []
   let filter = "open"
-  let enabled, hover, draft, sel, preId, preTimer, menuBtn, listOpen, tipEl, tipTimer, pinned
+  let enabled, hover, draft, sel, preId, preTimer, menuBtn, listOpen, tipEl, tipTimer, pinned, touch
   let host, box, pins, pre, pop, list, bar, tip, style, trig, frame, still, moved, flashTimer, pinKey, pinFrames, pinEls
   let href = location.href
 
-  try {
-    const v = storageKey && JSON.parse(localStorage.getItem(storageKey))
-    comments = (Array.isArray(v) ? v : v?.comments) || []
-  } catch {}
-
-  const replace = (next) => {
+  // quiet: the change came from outside (setComments), so onChange isn't told.
+  const replace = (next, quiet) => {
     comments = next
     try {
       storageKey && localStorage.setItem(storageKey, JSON.stringify(comments))
     } catch {}
-    onChange?.(comments)
+    quiet || onChange?.(comments)
     render()
+  }
+  // Another tab saved: take its comments. Undo history would now undo that tab's work, so it goes.
+  const onStorage = (e) => {
+    if (e.key == storageKey && storageKey) {
+      past = []
+      future = []
+      comments = load()
+      render()
+    }
   }
   const commit = (next) => {
     past = [...past.slice(-99), comments]
@@ -219,10 +246,21 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
   }
   const open = () => comments.filter((t) => t.status == "open")
   const cur = () => visible.find((t) => t.id == sel)
+  // Misses are cached until the DOM changes, so a missing target isn't searched for every frame.
   const elementFor = (t) => {
     let el = els.get(t.id)
-    if (!el?.isConnected) els.set(t.id, (el = resolveTarget(t.target)))
+    if (el === undefined || (el && !el.isConnected)) els.set(t.id, (el = resolveTarget(t.target)))
     return el
+  }
+  const retry = () => els.forEach((v, k) => v || els.delete(k))
+  // Rect in the top viewport, through any iframes.
+  const rect = (el) => {
+    const r = el.getBoundingClientRect()
+    if (el.ownerDocument == d) return r
+    let { left, top, width, height } = r
+    for (let f = el.ownerDocument.defaultView?.frameElement, o; f; f = f.ownerDocument.defaultView?.frameElement)
+      (o = f.getBoundingClientRect()), (left += o.left + f.clientLeft), (top += o.top + f.clientTop)
+    return { left, top, width, height }
   }
   const focus = (n) => n?.focus({ preventScroll: true })
   const menuEl = () => pop.querySelector(".x")
@@ -257,6 +295,13 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
       flash(`Resolved ${n}`)
     }
   }
+  const removeListed = () => {
+    const ids = new Set(listed.map((t) => t.id))
+    if (ids.size) {
+      commit(comments.filter((t) => !ids.has(t.id)))
+      flash(`Deleted ${ids.size} · ${mod}Z to undo`)
+    }
+  }
   const remove = (i) => {
     update(sel, (t) => (i == null || t.messages.length < 2 ? null : { ...t, messages: t.messages.filter((_, j) => j != i) }))
     flash(`Deleted · ${mod}Z to undo`)
@@ -266,7 +311,7 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     if (!host) return
     hideTip()
     const here = page(location.href)
-    const onPage = enabled ? comments.filter((t) => page(t.target.url ?? here) == here) : []
+    onPage = enabled ? comments.filter((t) => page(t.target.url ?? here) == here) : []
     const shown = onPage.filter((t) => filter == "all" || t.status == filter)
     const num = (t) => onPage.indexOf(t) + 1
     visible = onPage.filter((t) => t.id == sel || shown.includes(t))
@@ -300,20 +345,7 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
       focus(ta)
     }
     if (t || draft || !visible.some((c) => c.id == preId)) showPre()
-    list.hidden = !listOpen
-    if (listOpen)
-      list.innerHTML = `<div class=f role=group aria-label=Show>${["open", "resolved", "all"]
-        .map((f) => `<button type=button data-f=${f} aria-pressed=${f == filter}>${f}</button>`)
-        .join("")}</div>${
-        shown.length
-          ? `<ul>${shown
-              .map((t, r) => (
-                (r = t.messages.length - 1),
-                `<li><button type=button data-id="${esc(t.id)}" data-go${t.id == sel ? " aria-current=true" : ""}><b>${num(t)}. ${esc(t.messages[0].text)}</b><small>${r} ${r == 1 ? "reply" : "replies"}${t.status == "open" ? "" : " · Resolved"}</small></button>`
-              ))
-              .join("")}</ul>`
-          : `<p>No ${filter == "all" ? "" : filter + " "}comments</p>`
-      }`
+    renderList()
     bar.hidden = !enabled
     bar.innerHTML = `<span>${status()}</span>${btn("copy", "Copy", "Copy for agent", mod + "K")}${btn("all", "✓", "Resolve all", smod + "K")}${btn(
       "list",
@@ -330,9 +362,38 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     wake()
   }
 
-  const openDraft = (el, e) => {
+  // Every page's comments, newest first, so the list matches what ⌘K copies.
+  function renderList() {
+    list.hidden = !listOpen
+    if (!listOpen) return
+    const here = page(location.href)
+    const q = query.trim().toLowerCase()
+    listed = comments
+      .filter((t) => (filter == "all" || t.status == filter) && (!q || [t.target.selector, ...t.messages.map((m) => m.text)].join("\n").toLowerCase().includes(q)))
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+    for (const b of list.firstChild.children) b.setAttribute("aria-pressed", b.dataset.f == filter)
+    list.lastChild.firstChild.disabled = !listed.length
+    list.children[2].innerHTML = listed.length
+      ? listed
+          .map((t) => {
+            const on = page(t.target.url ?? here) == here
+            const r = t.messages.length - 1
+            const meta = [
+              r && `${r} ${r == 1 ? "reply" : "replies"}`,
+              t.status == "open" || "Resolved",
+              on ? !elementFor(t) && "Not found on page" : t.target.url.replace(location.origin, ""),
+            ]
+            return `<li><button type=button data-id="${esc(t.id)}" data-go${t.id == sel ? " aria-current=true" : ""}><b>${on ? onPage.indexOf(t) + 1 + ". " : ""}${esc(
+              t.messages[0].text,
+            )}</b><small>${esc(meta.filter((x) => x && x !== true).join(" · "))}</small></button>`
+          })
+          .join("")
+      : `<li><p>No ${q ? "matching" : filter == "all" ? "" : filter} comments</p>`
+  }
+
+  const openDraft = (el, e, kb) => {
     sel = null
-    draft = { el, target: captureTarget(el, { x: e.clientX, y: e.clientY }) }
+    draft = { el, kb, target: captureTarget(el, { x: e.clientX, y: e.clientY }) }
     render()
     pop.hidden = false
     pop.className = "o g"
@@ -340,8 +401,10 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     focus(pop.querySelector("textarea"))
   }
   const closeDraft = () => {
+    const back = draft?.kb && draft.el
     draft = null
     render()
+    focus(back)
   }
   const closeCard = () => {
     const i = visible.findIndex((t) => t.id == sel)
@@ -355,15 +418,17 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     const z = ta.closest(".z")
     if (z) return update(sel, (t) => ({ ...t, messages: t.messages.map((m, i) => (i == z.dataset.i ? { ...m, text } : m)) }))
     const now = Date.now()
-    const m = { id: uid(), role: "user", text, createdAt: now }
+    const m = { id: uid(), role: "user", text, createdAt: now, ...(author && { author }) }
     if (!draft) {
       ta.value = ""
       return update(sel, (t) => ({ ...t, messages: [...t.messages, m] }))
     }
     const t = { id: uid(), target: draft.target, messages: [m], status: "open", createdAt: now, updatedAt: now }
-    els.set(t.id, draft.el)
+    const { el, kb } = draft
+    els.set(t.id, el)
     draft = null
     commit([...comments, t])
+    kb && focus(el)
   }
   const grow = (ta) => {
     const c = ta.parentElement
@@ -531,7 +596,7 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     }
     if (draft && !draft.el.isConnected) closeDraft()
     const h = draft ? draft.el : !sel && !preId && hover?.isConnected && hover
-    const hr = h && h.getBoundingClientRect()
+    const hr = h && rect(h)
     const groups = pinFrames > 0 && new Map()
     const marks =
       groups &&
@@ -539,7 +604,7 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
         const el = elementFor(t)
         if (!el) return []
         let g = groups.get(el)
-        if (!g) groups.set(el, (g = { r: el.getBoundingClientRect(), a: [] }))
+        if (!g) groups.set(el, (g = { r: rect(el), a: [] }))
         const [x, y] = at(g.r, t.target.anchor)
         const i = g.a.filter(([u, v]) => Math.abs(x - u) < 24 && Math.abs(y - v) < 24).length
         g.a.push([x, y])
@@ -547,7 +612,8 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
         return [x + dx, y + dy]
       })
     const t = draft || cur()
-    const tr = t && ((draft ? draft.el : elementFor(t))?.getBoundingClientRect() || t.target.rect)
+    const tl = t && (draft ? draft.el : elementFor(t))
+    const tr = t && (tl ? rect(tl) : t.target.rect)
     const pw = tr && pop.offsetWidth
     const ph = tr && pop.offsetHeight
     const menu = menuBtn && pop.querySelector(".x:not([hidden]),.k:not([hidden])")
@@ -556,7 +622,8 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     const br = menu && menuBtn.getBoundingClientRect()
     const cr = menu && pop.getBoundingClientRect()
     const pt = preId && visible.find((t) => t.id == preId)
-    const prr = pt && elementFor(pt)?.getBoundingClientRect()
+    const pl = pt && elementFor(pt)
+    const prr = pl && rect(pl)
     const prw = prr && pre.offsetWidth
     const prh = prr && pre.offsetHeight
     const tir = !tip.hidden && tipEl.getBoundingClientRect()
@@ -609,27 +676,33 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     e.stopImmediatePropagation()
   }
   // The browser already hit-tested the target; elementFromPoint would cost 100+ µs a frame.
-  const pick = (e) => {
-    const n = e.composedPath()[0]
-    return n == d.body || n == d.documentElement ? null : n
-  }
+  const pick = (e, n = e.composedPath()[0]) => (n == n.ownerDocument?.body || n == n.ownerDocument?.documentElement ? null : n)
 
   const onMove = (e) => {
     if (!draft) hover = ours(e) ? null : pick(e)
     wake(0)
   }
-  const onDown = (e) => {
-    if (ours(e)) return
-    block(e)
+  const onFocus = (e) => {
+    if (!draft && !ours(e)) (hover = pick(e)), wake(0)
+  }
+  const press = (e) => {
     if (draft) return pop.querySelector("textarea").value.trim() || closeDraft()
     if (sel) return !askEl().hidden ? ask() : !menuEl().hidden ? closeMenu(1) : closeCard()
     const el = !e.button && pick(e)
     if (el) openDraft(el, e)
   }
+  // A touch may start a scroll, so touch acts on the click that only a tap fires.
+  const onDown = (e) => {
+    if (ours(e)) return
+    touch = e.pointerType == "touch"
+    if (touch) return e.stopImmediatePropagation()
+    block(e)
+    press(e)
+  }
   const onClick = (e) => {
     if (isTrigger(e)) return e.preventDefault(), setEnabled(!enabled)
     if (!enabled) return
-    if (!e.composedPath().includes(host)) return hideTip(), block(e)
+    if (!e.composedPath().includes(host)) return hideTip(), block(e), touch && press(e)
     const n = e.composedPath()[0]
     const b = n.closest("[data-a],[data-id],[data-f]")
     const { a, id, f } = b?.dataset || {}
@@ -649,11 +722,12 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     if (sel && a != "more" && !b?.closest(".x") && !menuEl().hidden) closeMenu()
     if (f) {
       filter = f
-      render()
-      return focus(list.querySelector(`[data-f=${f}]`))
+      return render()
     }
     if (id) {
       const go = b.hasAttribute("data-go")
+      const u = go && comments.find((t) => t.id == id)?.target.url
+      if (u && page(u) != page(location.href)) return location.assign(u)
       draft = null
       sel = sel == id && !go ? null : id
       if (go) elementFor(comments.find((t) => t.id == id))?.scrollIntoView({ block: "nearest" })
@@ -664,7 +738,8 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
       all: resolveAll,
       done: () => setEnabled(false),
       close: closeCard,
-      list: () => ((listOpen = !listOpen), render()),
+      list: () => ((listOpen = !listOpen), render(), listOpen && focus(list.querySelector("input"))),
+      clear: removeListed,
       send: () => submit(b.previousSibling),
       more: () => openMenu(b),
       edit,
@@ -681,7 +756,7 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
   const swallow = (e) => enabled && !ours(e) && block(e)
   const onKey = (e) => {
     let a = d.activeElement
-    while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement
+    for (let n; (n = a?.shadowRoot?.activeElement || a?.contentDocument?.activeElement); ) a = n
     const typing = a?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a?.tagName)
     const cmd = e.metaKey || e.ctrlKey
     const k = e.key.toLowerCase()
@@ -691,6 +766,12 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
       return e.shiftKey ? resolveAll() : copy()
     }
     if (k == "enter" && !e.shiftKey && !e.isComposing && host && t.getRootNode() == host.shadowRoot && t.localName == "textarea") return e.preventDefault(), submit(t)
+    const mine = host && (a == host || a?.getRootNode() == host.shadowRoot)
+    if (k == "enter" && enabled && !draft && !sel && !cmd && !e.shiftKey && a && !mine && !isTrigger(e) && pick(e, a)) {
+      block(e)
+      const r = a.getBoundingClientRect()
+      return openDraft(a, { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }, 1)
+    }
     if (k == shortcut && !cmd && !e.altKey && !typing) return e.preventDefault(), setEnabled(!enabled)
     if (k == "escape" && enabled) {
       block(e)
@@ -710,10 +791,31 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     }
   }
 
-  const observer = new MutationObserver(wake)
+  const observer = new MutationObserver(() => (retry(), wake()))
   const listen = (on, types, fn, to = globalThis) => types.split(" ").map((t) => (on ? to.addEventListener : to.removeEventListener).call(to, t, fn, true))
   listen(1, "keydown", onKey)
   listen(1, "click", onClick)
+  listen(1, "storage", onStorage)
+  const onLoad = (e) => e.target.localName == "iframe" && hook(1, e.target.contentDocument)
+  // Everything annotate mode needs in one document: the page's, or a same-origin iframe's (and theirs).
+  const hook = (on, doc) => {
+    if (!doc || on == frames.has(doc)) return
+    const s = frames.get(doc) || style.cloneNode(1)
+    const w = doc.defaultView
+    on ? frames.set(doc, s) : frames.delete(doc)
+    on ? (doc.head || doc.documentElement).append(s) : s.remove()
+    doc.documentElement.toggleAttribute("data-annotating", on)
+    if (w) {
+      listen(on, "pointermove", onMove, w)
+      listen(on, "pointerdown", onDown, w)
+      listen(on, "pointerup mousedown mouseup dblclick auxclick contextmenu", swallow, w)
+      listen(on, "scroll resize animationstart transitionrun", wake, w)
+      listen(on, "focusin", onFocus, w)
+      listen(on, "load", onLoad, doc)
+      if (doc != d) listen(on, "keydown", onKey, w), listen(on, "click", onClick, w)
+    }
+    if (on) for (const f of doc.querySelectorAll("iframe")) hook(1, f.contentDocument)
+  }
 
   function setEnabled(on) {
     if (on == !!enabled) return
@@ -729,15 +831,16 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
       pop.addEventListener("scroll", () => wake(0), true)
       listen(1, "pointerover focusin", onOver, root)
       listen(1, "pointerout focusout", onOut, root)
+      list.innerHTML = `<div class=f role=group aria-label=Show>${["open", "resolved", "all"]
+        .map((f) => `<button type=button data-f=${f}>${f}</button>`)
+        .join("")}</div><input type=search placeholder="Search comments" aria-label="Search comments"><ul></ul><div class=u><button type=button data-a=clear data-tip="Delete all listed">Delete all</button></div>`
+      list.oninput = (e) => ((query = e.target.value), renderList())
       style = d.createElement("style")
       style.textContent = `[data-annotating],[data-annotating] :not(neueface-annotate){cursor:crosshair!important;user-select:none!important}`
     }
-    on ? d.body.append(host, style) : (host.remove(), style.remove())
-    d.documentElement.toggleAttribute("data-annotating", on)
-    listen(on, "pointermove", onMove)
-    listen(on, "pointerdown", onDown)
-    listen(on, "pointerup mousedown mouseup dblclick auxclick contextmenu", swallow)
-    listen(on, "scroll resize animationstart transitionrun", wake)
+    on ? d.body.append(host) : host.remove()
+    on ? hook(1, d) : [...frames.keys()].map((doc) => hook(0, doc))
+    retry()
     on ? observer.observe(d.documentElement, { subtree: true, childList: true, attributes: true, characterData: true }) : observer.disconnect()
     hover = draft = sel = listOpen = null
     render()
@@ -763,7 +866,7 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     setComments(next) {
       past = []
       future = []
-      replace(structuredClone(next))
+      replace(structuredClone(next), 1)
     },
     clear: () => commit([]),
     copy,
@@ -772,6 +875,7 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
       setEnabled(false)
       listen(0, "keydown", onKey)
       listen(0, "click", onClick)
+      listen(0, "storage", onStorage)
       clearTimeout(flashTimer)
     },
   }

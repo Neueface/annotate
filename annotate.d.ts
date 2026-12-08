@@ -3,13 +3,22 @@
 export type Point = { x: number; y: number }
 export type Rect = { left: number; top: number; width: number; height: number }
 
-export type CommentMessage = { id: string; role: "user"; text: string; createdAt: number }
+export type CommentMessage = {
+  id: string
+  role: "user"
+  text: string
+  createdAt: number
+  /** Shown on the message; "You" when missing. */
+  author?: string
+}
 
 /** What a comment is about. Same shape as Mesurer's, so threads move between the two. */
 export type CommentTarget = {
   selector: string
+  /** Selectors of the shadow hosts and same-origin iframes between the page and the element, outermost first. */
   shadowPath?: string[]
   tagName: string
+  /** Re-attaching needs an element with this tag and this text. */
   textSnippet: string
   /** The element's own tags, without its children (a subtree can be huge). */
   htmlPreview: string
@@ -42,6 +51,9 @@ export type AnnotateOptions = {
   storageKey?: string | false
   /** Accent color of highlights, pins and buttons. */
   accentColor?: string
+  /** Name saved on new messages. Default: none, shown as "You". */
+  author?: string
+  /** Called when you change comments; not for `setComments` or another tab's changes. */
   onChange?: (comments: CommentThread[]) => void
   onToggle?: (enabled: boolean) => void
 }
@@ -52,9 +64,10 @@ export type Annotate = {
   toggle(): void
   readonly enabled: boolean
   getComments(): CommentThread[]
+  /** Replaces all comments and clears undo history. Doesn't call `onChange`. */
   setComments(comments: CommentThread[]): void
   clear(): void
-  /** Copies open comments for an agent; resolves `false` when there are none or copying failed. */
+  /** Copies open comments from every page for an agent; resolves `false` when there are none or copying failed. */
   copy(): Promise<boolean>
   /** Open comments formatted for an agent. */
   format(): string
