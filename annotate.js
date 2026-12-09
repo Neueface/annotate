@@ -62,6 +62,7 @@ textarea:focus,textarea:focus-visible{border-color:var(--a);outline:none;box-sha
 .l{position:absolute;left:50%;bottom:60px;translate:-50%;display:flex;flex-direction:column;width:min(288px,calc(100vw - 16px));max-height:min(360px,calc(100dvh - 84px));padding:4px;background:var(--s)}
 .f{display:flex;gap:2px;padding:2px 4px 4px}
 .f button{height:24px;font-size:11px;color:var(--i5);text-transform:capitalize}
+.f [data-a=copy]{display:grid;place-items:center;width:24px;min-width:0;margin-left:auto;padding:0}.f [data-a=copy]:hover{background:var(--i1);color:var(--i9)}.f [data-a=copy]:disabled{opacity:.4;background:none}
 .f [aria-pressed=true],.l li button:hover,.l [aria-current]{background:var(--i1);color:var(--i9)}
 .l ul{margin:0;padding:0;list-style:none;overflow:auto}
 .l li b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:400}
@@ -75,8 +76,8 @@ textarea:focus,textarea:focus-visible{border-color:var(--a);outline:none;box-sha
 
 const svg = (p, s = 14) =>
   `<svg width=${s} height=${s} viewBox="0 0 16 16" fill=none stroke=currentColor stroke-width=1.3 stroke-linecap=round stroke-linejoin=round aria-hidden=true>${p}</svg>`
-const copyIcon = svg(`<rect x=5.5 y=5.5 width=8 height=8 rx=1.5 /><path d="M10.5 3.5v-.5A1.5 1.5 0 0 0 9 1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5"/>`, 16)
-const checkIcon = svg(`<path d="m3.5 8.5 3 3 6-7"/>`, 16)
+const copyPath = `<rect x=5.5 y=5.5 width=8 height=8 rx=1.5 /><path d="M10.5 3.5v-.5A1.5 1.5 0 0 0 9 1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5"/>`
+const checkPath = `<path d="m3.5 8.5 3 3 6-7"/>`
 const more = (label) => `<button type=button class=i data-a=more data-tip=More aria-label="${label}" aria-expanded=false>${svg(`<path d="M3 8h0m5 0h0m5 0h0" stroke-width=2.2 />`, 12)}</button>`
 const composer = (placeholder, label) =>
   `<div class=c><textarea rows=1 placeholder="${placeholder}" aria-label="${label}"></textarea><button type=button data-a=send data-tip="${label}" data-nl aria-label="${label}" disabled>${svg(`<path d="M8 13V3M4.3 6.7 8 3l3.7 3.7"/>`)}</button></div>`
@@ -206,7 +207,8 @@ export function createAnnotate({ trigger, within, shortcut = "m", storageKey = "
     listed = store.comments
       .filter((t) => (filter == "all" || t.status == filter) && (!q || [t.target.selector, ...t.messages.map((m) => m.text)].join("\n").toLowerCase().includes(q)))
       .sort((a, b) => b.updatedAt - a.updatedAt)
-    for (const b of list.firstChild.children) b.setAttribute("aria-pressed", b.dataset.f == filter)
+    for (const b of list.firstChild.querySelectorAll("[data-f]")) b.setAttribute("aria-pressed", b.dataset.f == filter)
+    list.firstChild.lastChild.disabled = !store.open().length
     list.lastChild.lastChild.disabled = !listed.length
     list.lastChild.firstChild.disabled = !store.open().length
     list.children[2].innerHTML = listed.length
@@ -608,9 +610,9 @@ export function createAnnotate({ trigger, within, shortcut = "m", storageKey = "
       for (const t of ["pointerout", "focusout"]) root.addEventListener(t, onOut, true)
       list.innerHTML = `<div class=f role=group aria-label=Show>${["open", "resolved", "all"]
         .map((f) => `<button type=button data-f=${f}>${f}</button>`)
-        .join("")}</div><input type=search placeholder="Search comments" aria-label="Search comments"><ul></ul><div class=u><button type=button data-a=all data-tip="Resolve all" data-keys="${smod}K">Resolve all</button><button type=button data-a=clear data-tip="Delete all listed">Delete all</button></div>`
+        .join("")}<button type=button data-a=copy data-tip="Copy for agent" data-keys="${mod}K" aria-label="Copy for agent">${svg(copyPath)}</button></div><input type=search placeholder="Search comments" aria-label="Search comments"><ul></ul><div class=u><button type=button data-a=all data-tip="Resolve all" data-keys="${smod}K">Resolve all</button><button type=button data-a=clear data-tip="Delete all listed">Delete all</button></div>`
       list.oninput = (e) => ((query = e.target.value), renderList())
-      bar.innerHTML = `<span role=status></span>${btn("copy", copyIcon, "Copy for agent", mod + "K")}${btn(
+      bar.innerHTML = `<span role=status></span>${btn("copy", svg(copyPath, 16), "Copy for agent", mod + "K")}${btn(
         "list",
         svg(`<path d="M3 4.5h10M3 8h10M3 11.5h6"/>`, 16),
         "Comments",
@@ -644,12 +646,11 @@ export function createAnnotate({ trigger, within, shortcut = "m", storageKey = "
     const ok = n && (await clip(store.format()))
     if (ok) {
       flash(`Copied ${n}`)
-      // The copy icon turns into a check for a moment, without animation.
-      const b = bar?.querySelector("[data-a=copy]")
-      if (b) {
-        b.innerHTML = checkIcon
+      // Copy icons turn into a check for a moment, without animation.
+      for (const b of host?.shadowRoot.querySelectorAll("[data-a=copy] svg") || []) {
+        b.innerHTML = checkPath
         clearTimeout(b._t)
-        b._t = setTimeout(() => (b.innerHTML = copyIcon), 1200)
+        b._t = setTimeout(() => (b.innerHTML = copyPath), 1200)
       }
     }
     return !!ok
