@@ -15,6 +15,7 @@
     <div id="fixture"></div>
     <script type="module">
       import { createAnnotate, formatCommentsForAgent, captureTarget, resolveTarget, getElementSelector } from "./annotate.js"
+      import { createStore, createPicker, createTracker } from "./core.js"
 
       const results = []
       const instances = []
@@ -168,6 +169,18 @@
       })
 
       // ---- the overlay -----------------------------------------------------------------------
+
+      await test("focused composer uses a single accent border, not an extra outline", () => {
+        reset()
+        const a = make({ storageKey: false, accentColor: "#0d99ff" })
+        a.enable()
+        pointer("pointerdown", fixture.querySelector("button"))
+        const root = document.querySelector("neueface-annotate").shadowRoot
+        const textarea = root.querySelector(".o textarea")
+        equal(root.activeElement === textarea, true)
+        const style = getComputedStyle(textarea)
+        equal([style.borderTopWidth, style.borderTopColor, style.outlineStyle, style.boxShadow, style.appearance], ["1px", "rgb(13, 153, 255)", "none", "none", "none"])
+      })
 
       await test("click, type, Enter: a comment; ⌘Z/⇧⌘Z undo and redo it", async () => {
         reset()
@@ -470,6 +483,90 @@
         localStorage.removeItem("annotate-clear-test")
         window.dispatchEvent(new StorageEvent("storage", { key: null }))
         equal(a.getComments().length, 0)
+      })
+
+      // ---- core: the headless parts -----------------------------------------------------------
+
+      await test("store: add, reply, edit, resolve, remove, undo and redo; subscribers get each change and its origin", () => {
+        reset()
+        const store = createStore({ storageKey: false, author: "Ana" })
+        const seen = []
+        const off = store.subscribe((list, origin) => seen.push([list.length, origin]))
+        const before = store.comments
+        const t = store.add(captureTarget(fixture.querySelector("button"), { x: 0, y: 0 }), "First")
+        equal([store.comments != before, t.messages[0].author, t.status], [true, "Ana", "open"])
+        store.reply(t.id, "Second")
+        store.edit(t.id, 1, "Second, edited")
+        equal(store.comments[0].messages.map((m) => m.text), ["First", "Second, edited"])
+        store.remove(t.id, 0)
+        equal(store.comments[0].messages.map((m) => m.text), ["Second, edited"])
+        equal(store.resolveAll(), 1)
+        equal(store.open().length, 0)
+        store.undo()
+        equal(store.open().length, 1)
+        store.redo()
+        equal(store.comments[0].status, "resolved")
+        equal(store.removeMany([t.id]), 1)
+        store.set([thread("s", ["From a server"])])
+        equal([store.comments.length, store.undo()], [1, false])
+        off()
+        store.clear()
+        equal(seen.map(([, o]) => o), ["user", "user", "user", "user", "user", "undo", "undo", "user", "set"])
+        store.destroy()
+      })
+
+      await test("picker: leaves data-annotate-ui alone, holds back page clicks, picks on Enter; stop undoes all of it", () => {
+        reset()
+        const ui = document.createElement("button")
+        ui.setAttribute("data-annotate-ui", "")
+        fixture.append(ui)
+        const picks = []
+        const hovers = []
+        const picker = createPicker({ onPick: (el) => picks.push(el?.textContent), onHover: (el) => hovers.push(el?.textContent) })
+        picker.start()
+        const save = fixture.querySelector("button")
+        let clicked = 0
+        save.onclick = ui.onclick = () => clicked++
+        pointer("pointermove", save)
+        pointer("pointerdown", save)
+        save.click()
+        pointer("pointerdown", ui)
+        ui.click()
+        save.focus()
+        key({ key: "Enter" }, save)
+        equal([picks, hovers, clicked, document.documentElement.hasAttribute("data-annotating")], [["Save", "Save"], ["Save", "Save"], 1, true])
+        picker.stop()
+        save.click()
+        equal([clicked, document.documentElement.hasAttribute("data-annotating"), picker.active], [2, false, false])
+      })
+
+      await test("tracker: pin positions for a custom UI, spread apart on the same spot", async () => {
+        reset()
+        const save = fixture.querySelector("button")
+        const target = captureTarget(save, { x: 0, y: 0 })
+        const threads = [{ ...thread("a", ["A"]), target }, { ...thread("b", ["B"]), target }]
+        let last
+        const tracker = createTracker({ threads: () => threads, onFrame: (pins) => (last = pins) })
+        tracker.start()
+        await until(() => last?.length == 2)
+        tracker.stop()
+        const r = save.getBoundingClientRect()
+        equal(last.map((p) => [p.thread.id, p.element == save, Math.round(p.x - r.left), Math.round(p.y - r.top), p.visible]), [
+          ["a", true, 0, 0, true],
+          ["b", true, 18, 0, true],
+        ])
+      })
+
+      await test("createAnnotate can share a store and hide its toolbar", () => {
+        reset()
+        const store = createStore({ storageKey: false })
+        const a = make({ store, toolbar: false })
+        a.enable()
+        store.add(captureTarget(fixture.querySelector("button"), { x: 0, y: 0 }), "Shared")
+        const root = document.querySelector("neueface-annotate").shadowRoot
+        equal([a.store == store, a.getComments().length, root.querySelectorAll(".p").length, root.querySelector(".w").hidden], [true, 1, 1, true])
+        a.destroy()
+        equal(store.comments.length, 1) // a shared store outlives the UI
       })
 
       await test("destroy removes the overlay and every listener", () => {

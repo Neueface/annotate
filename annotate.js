@@ -1,96 +1,11 @@
 // neueface-annotate · MIT
+// The ready-made UI. It is built only from core.js, which you can use to build your own.
+import { createStore, createPicker, createTracker, captureTarget, rectOf, pageOf, copyText } from "./core.js"
+export * from "./core.js"
+
 const d = globalThis.document
 const clamp = (v, a, b) => Math.max(a, Math.min(v, b))
 const esc = (s) => s.replace(/[&<"]/g, (c) => `&#${c.charCodeAt()};`)
-const page = (url) => url.split("#")[0]
-const uid = () => Math.random().toString(36).slice(2)
-const snip = (el) => (el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 240)
-// Same text, give or take numbers and an edited ending ("Cart (3)" → "Cart (4)").
-const near = (a, b, i = 0) => {
-  a = a.replace(/\d+/g, 0)
-  b = b.replace(/\d+/g, 0)
-  while (i < a.length && a[i] == b[i]) i++
-  return i * 2 >= Math.max(a.length, b.length)
-}
-
-export const getElementSelector = (el) => {
-  const parts = []
-  const tag = el.tagName.toLowerCase()
-  for (let n = el; n && n != n.ownerDocument.documentElement; n = n.parentElement) {
-    const t = n.tagName.toLowerCase()
-    if (n.id) {
-      parts.unshift(`${t}#${CSS.escape(n.id)}`)
-      break
-    }
-    const same = [...(n.parentElement || n.getRootNode()).children].filter((s) => s.tagName == n.tagName)
-    parts.unshift(same.length > 1 ? `${t}:nth-of-type(${same.indexOf(n) + 1})` : t)
-  }
-  return parts.join(" > ") || tag
-}
-
-// Same shape as Mesurer's, so comments move between the two.
-export const captureTarget = (el, { x, y }) => {
-  const { left, top, width, height } = el.getBoundingClientRect()
-  const w = el.ownerDocument.defaultView
-  const attributes = {}
-  const shadowPath = []
-  for (const a of el.attributes) if (!/^on|^style$/.test(a.name)) attributes[a.name] = a.value.slice(0, 240)
-  // Shadow hosts and same-origin iframes between the document and the element.
-  for (let n = el; (n = n.getRootNode().host || n.ownerDocument.defaultView?.frameElement); ) shadowPath.unshift(getElementSelector(n))
-  return {
-    url: location.href,
-    viewport: { width: innerWidth, height: innerHeight },
-    selector: getElementSelector(el),
-    shadowPath,
-    tagName: el.localName,
-    textSnippet: snip(el),
-    htmlPreview: el.cloneNode().outerHTML,
-    attributes,
-    styles: "",
-    rect: { left, top, width, height },
-    anchor: { x: width ? clamp((x - left) / width, 0, 1) : 0.5, y: height ? clamp((y - top) / height, 0, 1) : 0.5 },
-    documentPoint: { x: x + w.scrollX, y: y + w.scrollY },
-  }
-}
-
-const find = (root, s) => (root.host && [...root.children].find((n) => n.matches(s))) || root.querySelector(s)
-
-export const resolveTarget = (t) => {
-  try {
-    let root = d
-    for (const h of t.shadowPath || []) if (!(root = find(root, h)) || !(root = root.shadowRoot || root.contentDocument)) return null
-    const s = t.textSnippet || ""
-    const el = find(root, t.selector)
-    const ok = el?.localName == t.tagName
-    if (ok && snip(el) == s) return el
-    // nth-of-type drifts when siblings come and go: first look for the same tag with the same text.
-    return (s && [...root.querySelectorAll(CSS.escape(t.tagName))].find((n) => snip(n) == s)) || (ok && near(snip(el), s) ? el : null)
-  } catch {
-    return null
-  }
-}
-
-// Mesurer's text, character for character: comments grouped under the page and window size they were left in.
-export const formatCommentsForAgent = (comments, url = "", viewport) => {
-  const groups = new Map()
-  let n = 0
-  for (const c of comments) {
-    const u = c.target.url ?? url
-    const v = c.target.viewport ?? viewport
-    const place = [u ? "URL: " + u : "", v ? `Viewport: ${v.width} × ${v.height} CSS px` : ""].filter(Boolean).join("\n")
-    groups.set(place, [...(groups.get(place) || []), c])
-  }
-  return [...groups]
-    .flatMap(([place, list]) => [
-      place,
-      ...list.map(
-        ({ messages: m, target: t }) =>
-          `${++n}. ${m.length == 1 ? m[0].text : m.map((x) => "- " + x.text).join("\n")}\n[<${t.tagName}>${t.textSnippet || ""}</${t.tagName}> selector: \`${t.selector}\`]`,
-      ),
-    ])
-    .filter(Boolean)
-    .join("\n\n")
-}
 
 // Comment UI adapted from github.com/ibelick/mesurer (MIT; see LICENSE).
 const CSS_TEXT = `:host{all:initial}*{box-sizing:border-box}[hidden]{display:none!important}
@@ -129,8 +44,8 @@ button{font:inherit;color:inherit;background:none;border:0;height:26px;min-width
 .y p{margin:2px 0 0;padding-right:24px;white-space:pre-wrap;overflow-wrap:anywhere}
 .q p{padding:0}
 .q small{display:block;margin-top:4px;color:var(--i5);font-size:11px}
-textarea{display:block;width:100%;height:34px;resize:none;overflow:hidden;overflow-wrap:anywhere;padding:6px 36px 6px 8px;border:1px solid var(--i2);border-radius:5px;background:none;color:inherit;caret-color:var(--a);font:inherit;font-size:13px;line-height:20px;outline:0}
-textarea:focus{border-color:var(--a)}
+textarea{appearance:none;-webkit-appearance:none;display:block;width:100%;height:34px;resize:none;overflow:hidden;overflow-wrap:anywhere;padding:6px 36px 6px 8px;border:1px solid var(--i2);border-radius:5px;background:none;box-shadow:none;color:inherit;caret-color:var(--a);font:inherit;font-size:13px;line-height:20px;outline:none}
+textarea:focus,textarea:focus-visible{border-color:var(--a);outline:none;box-shadow:none}
 .e textarea{padding:6px 8px 32px}
 .c button{position:absolute;right:6px;top:5px;display:grid;place-items:center;width:24px;min-width:0;height:24px;padding:0;border-radius:50%;background:var(--a);color:#fff}
 .e button{top:auto;bottom:6px}
@@ -175,8 +90,9 @@ const msg = ({ text, createdAt, author }, i) =>
     i == null ? `<p>${esc(text)}</p>` : `<div class=z data-i=${i}><p>${esc(text)}</p>${more("Message actions")}</div>`
   }</div>`
 
-export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface-annotate", accentColor, author, onChange, onToggle } = {}) {
+export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface-annotate", author, store: shared, toolbar = true, accentColor, onChange, onToggle } = {}) {
   shortcut &&= shortcut.toLowerCase()
+  const store = shared || createStore({ storageKey, author })
   const mac = /Mac|iP/.test(navigator.platform)
   const mod = mac ? "⌘" : "Ctrl+"
   const smod = mac ? "⇧⌘" : "Ctrl+Shift+"
@@ -200,134 +116,45 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     `<button type=button data-a=${a} data-tip="${tip}"${keys ? ` data-keys="${esc(keys)}"` : ""} aria-label="${tip}"${
       pressed == null ? "" : ` aria-pressed=${!!pressed}`
     }>${inner}</button>`
-  const els = new Map()
-  const frames = new Map()
-  const load = () => {
-    try {
-      const v = storageKey && JSON.parse(localStorage.getItem(storageKey))
-      return (Array.isArray(v) ? v : v?.comments) || []
-    } catch {
-      return []
-    }
-  }
-  let comments = load()
   let visible = []
   let onPage = []
   let listed = []
   let query = ""
-  let past = []
-  let future = []
   let filter = "open"
-  let enabled, hover, draft, sel, preId, preTimer, menuBtn, listOpen, tipEl, tipTimer, pinned, touch
-  let host, box, pins, pre, pop, list, bar, tip, style, trig, frame, still, moved, flashTimer, pinKey, pinFrames, pinEls
+  let enabled, hover, draft, sel, preId, preTimer, menuBtn, listOpen, tipEl, tipTimer, pinned
+  let host, box, pins, pre, pop, list, bar, tip, trig, moved, flashTimer, pinKey, pinEls
   let href = location.href
 
-  // quiet: the change came from outside (setComments), so onChange isn't told.
-  const replace = (next, quiet) => {
-    comments = next
-    try {
-      storageKey && localStorage.setItem(storageKey, JSON.stringify(comments))
-    } catch {}
-    quiet || onChange?.(comments)
+  const unsubscribe = store.subscribe((c, origin) => {
+    if (origin == "undo") draft = null
+    if (origin == "user" || origin == "undo") onChange?.(c)
     render()
-  }
-  // Another tab saved: take its comments. Undo history would now undo that tab's work, so it goes.
-  const onStorage = (e) => {
-    if (storageKey && (e.key ?? storageKey) == storageKey) {
-      past = []
-      future = []
-      comments = load()
-      render()
-    }
-  }
-  const commit = (next) => {
-    past = [...past.slice(-99), comments]
-    future = []
-    replace(next)
-  }
-  const update = (id, patch) =>
-    commit(comments.flatMap((t) => (t.id != id ? [t] : (t = patch(t)) ? [{ ...t, updatedAt: Date.now() }] : [])))
-  const travel = (from, to) => {
-    if (from.length) {
-      to.push(comments)
-      draft = null
-      replace(from.pop())
-    }
-  }
-  const open = () => comments.filter((t) => t.status == "open")
-  const cur = () => visible.find((t) => t.id == sel)
-  // Misses are cached until the DOM changes, so a missing target isn't searched for every frame.
-  const elementFor = (t) => {
-    let el = els.get(t.id)
-    if (el === undefined || (el && !el.isConnected)) els.set(t.id, (el = resolveTarget(t.target))), el && io.observe(el)
-    return el
-  }
-  const retry = () => els.forEach((v, k) => v || els.delete(k))
-  // Elements scrolled out of view, also inside a scrolled panel or iframe; the browser works that out off the frame loop.
-  let out = new WeakSet()
-  const io = new IntersectionObserver((es) => {
-    for (const e of es) e.isIntersecting ? out.delete(e.target) : out.add(e.target)
-    wake()
   })
-  // Rect in the top viewport, through any iframes.
-  const rect = (el) => {
-    const r = el.getBoundingClientRect()
-    if (el.ownerDocument == d) return r
-    let { left, top, width, height } = r
-    for (let f = el.ownerDocument.defaultView?.frameElement, o; f; f = f.ownerDocument.defaultView?.frameElement)
-      (o = f.getBoundingClientRect()), (left += o.left + f.clientLeft), (top += o.top + f.clientTop)
-    return { left, top, width, height }
-  }
-  const focus = (n) => n?.focus({ preventScroll: true })
+  const cur = () => visible.find((t) => t.id == sel)
+  const focus = (n) => n && n.focus({ preventScroll: true })
   const menuEl = () => pop.querySelector(".x")
   const askEl = () => pop.querySelector(".k")
+  const tracker = createTracker({ threads: () => visible, onFrame: tick })
+  const wake = (all) => tracker.wake(all)
 
-  const status = () => (open().length ? open().length + " open" : "Click to comment")
+  const status = () => (store.open().length ? store.open().length + " open" : "Click to comment")
   const flash = (text) => {
     if (!host) return
     bar.firstChild.textContent = text
     clearTimeout(flashTimer)
     flashTimer = setTimeout(() => (bar.firstChild.textContent = status()), 1600)
   }
-  // The async Clipboard API needs a secure, focused page; fall back to execCommand.
-  const clip = async (text) => {
-    try {
-      await navigator.clipboard.writeText(text)
-    } catch {
-      const t = d.createElement("textarea")
-      t.value = text
-      ;(enabled ? host.shadowRoot : d.body).append(t)
-      t.select()
-      const ok = d.execCommand("copy")
-      t.remove()
-      if (!ok) return flash("Couldn’t copy")
-    }
-    return 1
-  }
-  const resolveAll = () => {
-    const n = open().length
-    if (n) {
-      commit(comments.map((t) => (t.status == "open" ? { ...t, status: "resolved", updatedAt: Date.now() } : t)))
-      flash(`Resolved ${n}`)
-    }
-  }
-  const removeListed = () => {
-    const ids = new Set(listed.map((t) => t.id))
-    if (ids.size) {
-      commit(comments.filter((t) => !ids.has(t.id)))
-      flash(`Deleted ${ids.size} · ${mod}Z to undo`)
-    }
-  }
+  const clip = async (text) => (await copyText(text, enabled ? host.shadowRoot : d.body)) || (flash("Couldn’t copy"), false)
+  const resolveAll = (n = store.resolveAll()) => n && flash(`Resolved ${n}`)
   const remove = (i) => {
-    update(sel, (t) => (i == null || t.messages.length < 2 ? null : { ...t, messages: t.messages.filter((_, j) => j != i) }))
+    store.remove(sel, i)
     flash(`Deleted · ${mod}Z to undo`)
   }
 
   function render() {
     if (!host) return
     hideTip()
-    const here = page(location.href)
-    onPage = enabled ? comments.filter((t) => page(t.target.url ?? here) == here) : []
+    onPage = enabled ? store.onPage() : []
     const shown = onPage.filter((t) => filter == "all" || t.status == filter)
     const num = (t) => onPage.indexOf(t) + 1
     visible = onPage.filter((t) => t.id == sel || shown.includes(t))
@@ -362,7 +189,7 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     }
     if (t || draft || !visible.some((c) => c.id == preId)) showPre()
     renderList()
-    bar.hidden = !enabled
+    bar.hidden = !enabled || !toolbar
     bar.firstChild.textContent = status()
     bar.children[3].setAttribute("aria-pressed", !!listOpen)
     wake()
@@ -372,9 +199,9 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
   function renderList() {
     list.hidden = !listOpen
     if (!listOpen) return
-    const here = page(location.href)
+    const here = pageOf()
     const q = query.trim().toLowerCase()
-    listed = comments
+    listed = store.comments
       .filter((t) => (filter == "all" || t.status == filter) && (!q || [t.target.selector, ...t.messages.map((m) => m.text)].join("\n").toLowerCase().includes(q)))
       .sort((a, b) => b.updatedAt - a.updatedAt)
     for (const b of list.firstChild.children) b.setAttribute("aria-pressed", b.dataset.f == filter)
@@ -382,13 +209,9 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     list.children[2].innerHTML = listed.length
       ? listed
           .map((t) => {
-            const on = page(t.target.url ?? here) == here
+            const on = pageOf(t.target.url ?? here) == here
             const r = t.messages.length - 1
-            const meta = [
-              r && replies(r),
-              t.status == "open" || "Resolved",
-              on ? !elementFor(t) && "Not found on page" : t.target.url.replace(location.origin, ""),
-            ]
+            const meta = [r && replies(r), t.status == "open" || "Resolved", on ? !tracker.element(t) && "Not found on page" : t.target.url.replace(location.origin, "")]
             return `<li><button type=button data-id="${esc(t.id)}" data-go${t.id == sel ? " aria-current=true" : ""}><b>${on ? onPage.indexOf(t) + 1 + ". " : ""}${esc(
               t.messages[0].text,
             )}</b><small>${esc(meta.filter((x) => x && x !== true).join(" · "))}</small></button>`
@@ -397,9 +220,9 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
       : `<li><p>No ${q ? "matching" : filter == "all" ? "" : filter} comments</p>`
   }
 
-  const openDraft = (el, e, kb) => {
+  const openDraft = (el, point, kb) => {
     sel = null
-    draft = { el, kb, target: captureTarget(el, { x: e.clientX, y: e.clientY }) }
+    draft = { el, kb, target: captureTarget(el, point) }
     render()
     pop.hidden = false
     pop.className = "o g"
@@ -422,19 +245,14 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     const text = ta.value.trim()
     if (!text) return
     const z = ta.closest(".z")
-    if (z) return update(sel, (t) => ({ ...t, messages: t.messages.map((m, i) => (i == z.dataset.i ? { ...m, text } : m)) }))
-    const now = Date.now()
-    const m = { id: uid(), role: "user", text, createdAt: now, ...(author && { author }) }
+    if (z) return store.edit(sel, +z.dataset.i, text)
     if (!draft) {
       ta.value = ""
-      return update(sel, (t) => ({ ...t, messages: [...t.messages, m] }))
+      return store.reply(sel, text)
     }
-    const t = { id: uid(), target: draft.target, messages: [m], status: "open", createdAt: now, updatedAt: now }
-    const { el, kb } = draft
-    els.set(t.id, el)
-    io.observe(el)
+    const { el, kb, target } = draft
     draft = null
-    commit([...comments, t])
+    store.add(target, text)
     kb && focus(el)
   }
   const grow = (ta) => {
@@ -567,11 +385,6 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     }
   }
 
-  const wake = (all) => {
-    still = 0
-    if (all !== 0) pinFrames = 30
-    frame ||= enabled && requestAnimationFrame(tick)
-  }
   const set = (o, k, v) => {
     if (o[k] != v) {
       o[k] = v
@@ -594,8 +407,9 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     set(card.style, "top", clamp(top, 8, H - h - 8) + "px")
   }
 
-  function tick() {
-    frame = moved = 0
+  // One frame: the tracker has read the pins; read the rest, then write only what changed.
+  function tick(marks, measured) {
+    moved = 0
     if (location.href != href) {
       href = location.href
       draft = sel = null
@@ -603,24 +417,10 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     }
     if (draft && !draft.el.isConnected) closeDraft()
     const h = draft ? draft.el : !sel && !preId && hover?.isConnected && hover
-    const hr = h && rect(h)
-    const groups = pinFrames > 0 && new Map()
-    const marks =
-      groups &&
-      visible.map((t) => {
-        const el = elementFor(t)
-        if (!el || out.has(el)) return []
-        let g = groups.get(el)
-        if (!g) groups.set(el, (g = { r: rect(el), a: [] }))
-        const [x, y] = at(g.r, t.target.anchor)
-        const i = g.a.filter(([u, v]) => Math.abs(x - u) < 24 && Math.abs(y - v) < 24).length
-        g.a.push([x, y])
-        const [dx, dy] = [[0, 0], [18, 0], [-18, 0], [0, 18], [0, -18], [18, 18], [-18, 18], [18, -18], [-18, -18]][i] ?? [0, 18 * Math.ceil(i / 2)]
-        return [x + dx, y + dy]
-      })
+    const hr = h && rectOf(h)
     const t = draft || cur()
-    const tl = t && (draft ? draft.el : elementFor(t))
-    const tr = t && (tl ? rect(tl) : t.target.rect)
+    const tl = t && (draft ? draft.el : tracker.element(t))
+    const tr = t && (tl ? rectOf(tl) : t.target.rect)
     const pw = tr && pop.offsetWidth
     const ph = tr && pop.offsetHeight
     const menu = menuBtn && pop.querySelector(".x:not([hidden]),.k:not([hidden])")
@@ -629,8 +429,8 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     const br = menu && menuBtn.getBoundingClientRect()
     const cr = menu && pop.getBoundingClientRect()
     const pt = preId && visible.find((t) => t.id == preId)
-    const pl = pt && elementFor(pt)
-    const prr = pl && rect(pl)
+    const pl = pt && tracker.element(pt)
+    const prr = pl && rectOf(pl)
     const prw = prr && pre.offsetWidth
     const prh = prr && pre.offsetHeight
     const tir = !tip.hidden && tipEl.getBoundingClientRect()
@@ -643,18 +443,15 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
 
     set(box, "hidden", !hr)
     if (hr) pos(box, hr.left, hr.top, hr.width, hr.height)
-    const before = moved
-    moved = 0
-    // Pins: page coordinates in a layer that follows the scroll, so scrolling is one write. Off screen: hidden.
-    if (marks) pos(pins, -sx, -sy)
-    for (let i = 0; marks && i < marks.length; i++) {
-      const [x, y] = marks[i]
-      const on = x > -12 && x < W + 12 && y > -12 && y < H + 12
-      set(pinEls[i], "hidden", !on)
-      if (on) pos(pinEls[i], Math.round(x + sx) - 12, Math.round(y + sy) - 12)
+    // Pins: page coordinates in a layer that follows the scroll, so scrolling is one write.
+    if (measured) {
+      pos(pins, -sx, -sy)
+      for (let i = 0; i < marks.length && i < pinEls.length; i++) {
+        const { x, y, visible: on } = marks[i]
+        set(pinEls[i], "hidden", !on)
+        if (on) pos(pinEls[i], Math.round(x + sx) - 12, Math.round(y + sy) - 12)
+      }
     }
-    pinFrames = moved ? 30 : pinFrames - 1
-    moved ||= before
     if (tr) place(pop, at(tr, t.target.anchor), pw, ph, W, H)
     if (menu) {
       const cl = parseFloat(pop.style.left) || 0
@@ -669,47 +466,36 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
       if (prr) place(pre, at(prr, pt.target.anchor), prw, prh, W, H)
     }
     if (tir) putTip(tir, tw, th, W, H)
-    still = moved ? 0 : still + 1
-    if (enabled && still < 30) frame = requestAnimationFrame(tick)
+    return moved
   }
 
   const isTrigger = (e) => {
     if (!trig?.isConnected) trig = typeof trigger == "string" ? d.querySelector(trigger) : trigger
     return !!trig && e.composedPath().includes(trig)
   }
-  const ours = (e) => e.composedPath().includes(host) || isTrigger(e)
   const block = (e) => {
     e.preventDefault()
     e.stopImmediatePropagation()
   }
-  // The browser already hit-tested the target; elementFromPoint would cost 100+ µs a frame.
-  const pick = (e, n = e.composedPath()[0]) => (n == n.ownerDocument?.body || n == n.ownerDocument?.documentElement ? null : n)
+  const picker = createPicker({
+    ignore: isTrigger,
+    onKeyDown: onKey,
+    onHover(el) {
+      if (!draft) hover = el
+      wake(0)
+    },
+    onPick(el, point, e) {
+      if (e.type == "keydown" && (draft || sel)) return false
+      hideTip()
+      if (draft) return pop.querySelector("textarea").value.trim() || closeDraft()
+      if (sel) return !askEl().hidden ? ask() : !menuEl().hidden ? closeMenu(1) : closeCard()
+      if (el) openDraft(el, point, e.type == "keydown")
+    },
+  })
 
-  const onMove = (e) => {
-    if (!draft) hover = ours(e) ? null : pick(e)
-    wake(0)
-  }
-  const onFocus = (e) => {
-    if (!draft && !ours(e)) (hover = pick(e)), wake(0)
-  }
-  const press = (e) => {
-    if (draft) return pop.querySelector("textarea").value.trim() || closeDraft()
-    if (sel) return !askEl().hidden ? ask() : !menuEl().hidden ? closeMenu(1) : closeCard()
-    const el = !e.button && pick(e)
-    if (el) openDraft(el, e)
-  }
-  // A touch may start a scroll, so touch acts on the click that only a tap fires.
-  const onDown = (e) => {
-    if (ours(e)) return
-    touch = e.pointerType == "touch"
-    if (touch) return e.stopImmediatePropagation()
-    block(e)
-    press(e)
-  }
   const onClick = (e) => {
     if (isTrigger(e)) return e.preventDefault(), setEnabled(!enabled)
-    if (!enabled) return
-    if (!e.composedPath().includes(host)) return hideTip(), block(e), touch && press(e)
+    if (!enabled || !e.composedPath().includes(host)) return
     const n = e.composedPath()[0]
     const b = n.closest("[data-a],[data-id],[data-f]")
     const { a, id, f } = b?.dataset || {}
@@ -733,20 +519,21 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     }
     if (id) {
       const go = b.hasAttribute("data-go")
-      const u = go && comments.find((t) => t.id == id)?.target.url
-      if (u && page(u) != page(location.href)) return location.assign(u)
+      const t = store.comments.find((t) => t.id == id)
+      const u = go && t?.target.url
+      if (u && pageOf(u) != pageOf()) return location.assign(u)
       draft = null
       sel = sel == id && !go ? null : id
-      if (go) elementFor(comments.find((t) => t.id == id))?.scrollIntoView({ block: "nearest" })
+      if (go && t) tracker.element(t)?.scrollIntoView({ block: "nearest" })
       return render()
     }
     ;({
       copy,
-      all: resolveAll,
+      all: () => resolveAll(),
       done: () => setEnabled(false),
       close: closeCard,
       list: () => ((listOpen = !listOpen), render(), listOpen && focus(list.querySelector("input"))),
-      clear: removeListed,
+      clear: (n = store.removeMany(listed.map((t) => t.id))) => n && flash(`Deleted ${n} · ${mod}Z to undo`),
       send: () => submit(b.previousSibling),
       more: () => openMenu(b),
       edit,
@@ -757,28 +544,21 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
       ask: () => ask(1),
       no: () => ask(),
       del: () => remove(index()),
-      res: () => update(sel, (t) => ({ ...t, status: t.status == "open" ? "resolved" : "open" })),
+      res: () => store.setStatus(sel, cur().status == "open" ? "resolved" : "open"),
     })[a]?.()
   }
-  const swallow = (e) => enabled && !ours(e) && block(e)
-  const onKey = (e) => {
+  function onKey(e) {
     let a = d.activeElement
     for (let n; (n = a?.shadowRoot?.activeElement || a?.contentDocument?.activeElement); ) a = n
     const typing = a?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a?.tagName)
     const cmd = e.metaKey || e.ctrlKey
     const k = e.key.toLowerCase()
     const t = e.composedPath()[0]
-    if (k == "k" && cmd && !e.altKey && comments.length) {
+    if (k == "k" && cmd && !e.altKey && store.comments.length) {
       block(e)
       return e.shiftKey ? resolveAll() : copy()
     }
     if (k == "enter" && !e.shiftKey && !e.isComposing && host && t.getRootNode() == host.shadowRoot && t.localName == "textarea") return e.preventDefault(), submit(t)
-    const mine = host && (a == host || a?.getRootNode() == host.shadowRoot)
-    if (k == "enter" && enabled && !draft && !sel && !cmd && !e.shiftKey && a && !mine && !isTrigger(e) && pick(e, a)) {
-      block(e)
-      const r = a.getBoundingClientRect()
-      return openDraft(a, { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }, 1)
-    }
     if (k == shortcut && !cmd && !e.altKey && !typing) return e.preventDefault(), setEnabled(!enabled)
     if (k == "escape" && enabled) {
       block(e)
@@ -790,7 +570,7 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     if (!enabled || typing) return
     if (cmd && k == "z") {
       block(e)
-      return e.shiftKey ? travel(future, past) : travel(past, future)
+      return e.shiftKey ? store.redo() : store.undo()
     }
     if (sel && !cmd && (k == "backspace" || k == "delete")) {
       block(e)
@@ -798,42 +578,15 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     }
   }
 
-  let retryTimer
-  // Looking for a missing element can be costly, so after DOM changes it's retried at most 5 times a second.
-  const observer = new MutationObserver(() => {
-    retryTimer ||= setTimeout(() => ((retryTimer = 0), retry(), wake()), 200)
-    wake()
-  })
-  const listen = (on, types, fn, to = globalThis) => types.split(" ").map((t) => (on ? to.addEventListener : to.removeEventListener).call(to, t, fn, true))
-  listen(1, "keydown", onKey)
-  listen(1, "click", onClick)
-  listen(1, "storage", onStorage)
-  const onLoad = (e) => e.target.localName == "iframe" && hook(1, e.target.contentDocument)
-  // Everything annotate mode needs in one document: the page's, or a same-origin iframe's (and theirs).
-  const hook = (on, doc) => {
-    if (!doc || on == frames.has(doc)) return
-    const s = frames.get(doc) || style.cloneNode(1)
-    const w = doc.defaultView
-    on ? frames.set(doc, s) : frames.delete(doc)
-    on ? (doc.head || doc.documentElement).append(s) : s.remove()
-    doc.documentElement.toggleAttribute("data-annotating", on)
-    if (w) {
-      listen(on, "pointermove", onMove, w)
-      listen(on, "pointerdown", onDown, w)
-      listen(on, "pointerup mousedown mouseup dblclick auxclick contextmenu", swallow, w)
-      listen(on, "scroll resize animationstart transitionrun", wake, w)
-      listen(on, "focusin", onFocus, w)
-      listen(on, "load", onLoad, doc)
-      if (doc != d) listen(on, "keydown", onKey, w), listen(on, "click", onClick, w)
-    }
-    if (on) for (const f of doc.querySelectorAll("iframe")) hook(1, f.contentDocument)
-  }
+  addEventListener("keydown", onKey, true)
+  addEventListener("click", onClick, true)
 
   function setEnabled(on) {
     if (on == !!enabled) return
     enabled = on
     if (!host) {
       host = d.createElement("neueface-annotate")
+      host.setAttribute("data-annotate-ui", "")
       host.style.cssText = `position:fixed;inset:0;contain:strict;pointer-events:none;z-index:2147483600`
       if (accentColor != null) host.style.setProperty("--accent", accentColor)
       const root = host.attachShadow({ mode: "open" })
@@ -841,67 +594,59 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
       ;[box, pins, pre, pop, list, bar, tip] = root.lastChild.children
       pop.oninput = (e) => grow(e.target)
       pop.addEventListener("scroll", () => wake(0), true)
-      listen(1, "pointerover focusin", onOver, root)
-      listen(1, "pointerout focusout", onOut, root)
+      for (const t of ["pointerover", "focusin"]) root.addEventListener(t, onOver, true)
+      for (const t of ["pointerout", "focusout"]) root.addEventListener(t, onOut, true)
       list.innerHTML = `<div class=f role=group aria-label=Show>${["open", "resolved", "all"]
         .map((f) => `<button type=button data-f=${f}>${f}</button>`)
         .join("")}</div><input type=search placeholder="Search comments" aria-label="Search comments"><ul></ul><div class=u><button type=button data-a=clear data-tip="Delete all listed">Delete all</button></div>`
       list.oninput = (e) => ((query = e.target.value), renderList())
       bar.innerHTML = `<span></span>${btn("copy", "Copy", "Copy for agent", mod + "K")}${btn("all", "✓", "Resolve all", smod + "K")}${btn(
-      "list",
-      svg(`<path d="M3 4.5h10M3 8h10M3 11.5h6"/>`, 16),
-      "Comments",
-      "",
-      0,
-    )}${btn("shortcuts", svg(`<rect x=1.5 y=3.5 width=13 height=9 rx=2 /><path d="M4.5 6.5h0m3.5 0h0m3.5 0h0M5 9.5h6"/>`, 16), "Keyboard shortcuts", "", 0)}${btn(
-      "done",
-      "✕",
-      "Done",
-      toggleKey ? "Esc / " + toggleKey : "Esc",
-    )}`
-      style = d.createElement("style")
-      style.textContent = `[data-annotating],[data-annotating] :not(neueface-annotate){cursor:crosshair!important;user-select:none!important}`
+        "list",
+        svg(`<path d="M3 4.5h10M3 8h10M3 11.5h6"/>`, 16),
+        "Comments",
+        "",
+        0,
+      )}${btn("shortcuts", svg(`<rect x=1.5 y=3.5 width=13 height=9 rx=2 /><path d="M4.5 6.5h0m3.5 0h0m3.5 0h0M5 9.5h6"/>`, 16), "Keyboard shortcuts", "", 0)}${btn(
+        "done",
+        "✕",
+        "Done",
+        toggleKey ? "Esc / " + toggleKey : "Esc",
+      )}`
     }
     on ? d.body.append(host) : host.remove()
-    on ? hook(1, d) : [...frames.keys()].map((doc) => hook(0, doc))
-    els.clear()
-    io.disconnect()
-    out = new WeakSet()
-    on ? observer.observe(d.documentElement, { subtree: true, childList: true, attributes: true, characterData: true }) : observer.disconnect()
     hover = draft = sel = listOpen = null
+    if (on) picker.start(), tracker.start()
+    else picker.stop(), tracker.stop()
     render()
     onToggle?.(on)
   }
 
-  const format = () => formatCommentsForAgent(open(), location.href, { width: innerWidth, height: innerHeight })
   async function copy() {
-    const n = open().length
-    const ok = n && (await clip(format()))
+    const n = store.open().length
+    const ok = n && (await clip(store.format()))
     if (ok) flash(`Copied ${n}`)
     return !!ok
   }
 
   return {
+    store,
     enable: () => setEnabled(true),
     disable: () => setEnabled(false),
     toggle: () => setEnabled(!enabled),
     get enabled() {
       return !!enabled
     },
-    getComments: () => structuredClone(comments),
-    setComments(next) {
-      past = []
-      future = []
-      replace(structuredClone(next), 1)
-    },
-    clear: () => commit([]),
+    getComments: () => structuredClone(store.comments),
+    setComments: (list) => store.set(list),
+    clear: () => store.clear(),
     copy,
-    format,
+    format: () => store.format(),
     destroy() {
       setEnabled(false)
-      listen(0, "keydown", onKey)
-      listen(0, "click", onClick)
-      listen(0, "storage", onStorage)
+      removeEventListener("keydown", onKey, true)
+      removeEventListener("click", onClick, true)
+      unsubscribe()
+      shared || store.destroy()
       clearTimeout(flashTimer)
     },
   }

@@ -2,7 +2,8 @@
 
 A tiny inspect-and-comment layer for any interface. It's [Mesurer](https://mesurer.dev) with only the comments kept: point at an element, leave a note, and copy every note for your coding agent.
 
-- **One file, no dependencies, no build.** `annotate.js` is a plain ES module with its CSS inside. It's 13.3 KB gzipped as written, 10.5 KB minified: [5–17× smaller than react-grab, agentation and Mesurer](COMPARISON.md). Works in React, Vue, Svelte or plain HTML.
+- **No dependencies, no build.** Plain ES modules with the CSS inside. The ready-made UI is 11.4 KB minified and gzipped: [4–16× smaller than react-grab, agentation and Mesurer](COMPARISON.md). Works in React, Vue, Svelte or plain HTML.
+- **Use the UI, or build your own.** `annotate.js` is a ready-made UI. Underneath it, `core.js` (3.8 KB) gives you the store, the element picker and the pin tracker with no UI at all. See [Build your own](#build-your-own).
 - **No toolbar to fit into your UI.** You give it a trigger (your own button, `M`, or a call to `toggle()`).
 - **Its styles can't clash with yours.** Everything renders in a shadow root, so page CSS doesn't leak in or out. Light and dark follow the system.
 - **Done comments get out of the way.** Resolved comments are hidden by default. The comment list shows open, resolved or all of them, from every page, and you can search it.
@@ -12,7 +13,7 @@ A tiny inspect-and-comment layer for any interface. It's [Mesurer](https://mesur
 
 ## Use it
 
-Copy `annotate.js` into your project, or install it:
+Copy `annotate.js` and `core.js` into your project, or install it:
 
 ```bash
 npm install neueface-annotate
@@ -42,6 +43,47 @@ useEffect(() => {
 ```
 
 `annotate.d.ts` has the types, for TypeScript and editor autocomplete. Plain JavaScript doesn't need it.
+
+## Build your own
+
+`annotate.js` is one UI built from `core.js`. Use the core to make your own: a React toolbar, a sidebar, comments in your design system, or almost no UI at all. It's 3.8 KB minified and gzipped, with no UI and no CSS.
+
+| Part | What it does | What's left to you |
+| --- | --- | --- |
+| `createStore()` | Comments, replies, edits, resolve, delete, undo/redo. Saved to localStorage, synced across tabs, exported in Mesurer's format | How comments look |
+| `createPicker()` | Hover, click, tap and Tab+Enter pick an element, also in shadow roots and same-origin iframes. Page clicks are held back while it runs | What happens on a pick |
+| `createTracker()` | Finds each comment's element again after the page changes, and gives you its pin position on every frame something moves. Hides pins scrolled out of view; sleeps when nothing moves | How pins look |
+
+Mark your own UI with a `data-annotate-ui` attribute: the picker leaves it alone, so it stays clickable while picking.
+
+```js
+import { createStore, createPicker, createTracker, captureTarget } from "neueface-annotate/core"
+
+const store = createStore()
+const picker = createPicker({
+  onPick: (el, point) => el && store.add(captureTarget(el, point), prompt("Comment")),
+})
+const tracker = createTracker({
+  threads: () => store.onPage(),
+  onFrame: (pins) => pins.forEach((p) => /* move your pin for p.thread to p.x, p.y; hide it unless p.visible */ 0),
+})
+picker.start()
+tracker.start()
+store.copy() // the open comments, for your agent
+```
+
+[`examples/minimal.html`](examples/minimal.html) is a complete custom UI in 40 lines: a highlight, numbered pins, and Annotate and Copy buttons.
+
+**In React**, the store works with `useSyncExternalStore`, because `comments` is a new array on every change:
+
+```jsx
+const store = createStore()
+const useComments = () => useSyncExternalStore(store.subscribe, () => store.comments)
+```
+
+**Mix and match.** Give the ready-made UI your store with `createAnnotate({ store })` and build only the part you want different, such as your own comment list. `createAnnotate({ toolbar: false })` keeps everything except the bottom bar.
+
+`core.d.ts` documents every function and option.
 
 ## Commands
 
@@ -73,10 +115,13 @@ These are Mesurer's comment commands. Hover or focus a control to see its toolti
 | `author` | `"You"` | Name saved on new messages and shown on them. Messages keep the name they were written with |
 | `onChange(comments)` | | Called whenever you change comments. Use it to save them to your backend. Not called for `setComments` or for changes from another tab |
 | `onToggle(enabled)` | | Called when annotate mode turns on or off |
+| `store` | its own | A store from `createStore()`, to share comments with your own UI. `storageKey` and `author` then don't apply |
+| `toolbar` | `true` | `false` hides the bottom bar |
 
 ## Instance
 
 ```ts
+annotate.store      // the comment store, see Build your own
 annotate.enable() / disable() / toggle() / enabled
 annotate.getComments() / setComments(list) / clear()
 annotate.copy()     // Promise<boolean>
@@ -107,19 +152,19 @@ A comment is shown on the page whose URL matches its `target.url`, ignoring the 
 
 ## Benchmark
 
-Open `bench.html` from any static server. It loads `annotate.js` as written (not minified) on a page with 2,000 elements and 100 pinned comments. Fast operations are measured in batches of hundreds and averaged. Below is the median of 5 runs in headless Chromium. Timings vary by about ±30% with machine load, so compare versions in the same session, cross-origin isolated so timings are precise to 5 µs:
+Open `bench.html` from any static server. It loads `annotate.js` and `core.js` as written (not minified) on a page with 2,000 elements and 100 pinned comments. Fast operations are measured in batches of hundreds and averaged. Below is the median of 5 runs in headless Chromium. Timings vary by about ±30% with machine load, so compare versions in the same session, cross-origin isolated so timings are precise to 5 µs:
 
 ```
-size                 39.0 KB · 13.3 KB gz
-createAnnotate()     15 µs     (overlay not built until first enable)
-first enable()       1.4 ms    (builds the overlay)
-enable()/disable()   13 µs
-hover event          0.49 µs
-hover frame          51 µs avg · 75 µs p95
-setComments(100)     0.18 ms   (first call: 0.56 ms)
-scroll frame         61 µs avg · 85 µs p95   (100 pins)
+size                 44.3 KB · 15.0 KB gz   (both files as written; 11.4 KB minified)
+createAnnotate()     16 µs     (overlay not built until first enable)
+first enable()       2.5 ms    (builds the overlay)
+enable()/disable()   20 µs
+hover event          0.90 µs
+hover frame          48 µs avg · 70 µs p95
+setComments(100)     0.16 ms   (first call: 0.63 ms)
+scroll frame         59 µs avg · 80 µs p95   (100 pins)
 idle, on, pins       0 frames/s
-format(100)          51 µs
+format(100)          72 µs
 ```
 
 It's fast because:
@@ -138,8 +183,10 @@ It's fast because:
 
 | File | |
 | --- | --- |
-| `annotate.js` | The whole library |
-| `annotate.d.ts` | Types (optional) |
+| `annotate.js` | The ready-made UI, built from `core.js` |
+| `core.js` | The headless core: store, picker, tracker, selectors and export |
+| `annotate.d.ts`, `core.d.ts` | Types (optional) |
+| `examples/minimal.html` | A custom UI built from the core |
 | `index.html` | Playground |
 | `test.html` | Tests: open it, results show on the page |
 | `bench.html` | Benchmark: open it, results show on the page |

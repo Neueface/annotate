@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Build your own · neueface-annotate</title>
+    <style>
+      body { font: 15px/1.6 system-ui, sans-serif; margin: 40px; max-width: 560px; }
+      #box { position: fixed; left: 0; top: 0; pointer-events: none; outline: 2px solid tomato; }
+      .pin { position: fixed; left: -10px; top: -10px; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: tomato; color: #fff; font: 600 11px/20px system-ui; }
+      #bar { position: fixed; right: 16px; bottom: 16px; display: flex; gap: 8px; }
+    </style>
+  </head>
+  <body>
+    <h1>A custom UI in 40 lines</h1>
+    <p>Everything below the page content is yours: a highlight, pins and two buttons. The picking, saving, re-attaching and pin placement come from <code>core.js</code>.</p>
+    <button>A button on the page</button>
+
+    <!-- data-annotate-ui: the picker leaves this alone, so your UI stays clickable. -->
+    <div data-annotate-ui>
+      <div id="box" hidden></div>
+      <div id="pins"></div>
+      <div id="bar"><button id="toggle">Annotate</button><button id="copy">Copy for agent</button></div>
+    </div>
+
+    <script type="module">
+      import { createStore, createPicker, createTracker, captureTarget, rectOf } from "../core.js"
+
+      const $ = (s) => document.querySelector(s)
+      const store = createStore({ storageKey: "minimal-example" })
+      let hovered = null
+
+      // Pins: one button per comment on this page, re-made when comments change.
+      const renderPins = () =>
+        $("#pins").replaceChildren(
+          ...store.onPage().map((t, i) => Object.assign(document.createElement("button"), { className: "pin", textContent: i + 1, title: t.messages.map((m) => m.text).join("\n") })),
+        )
+      store.subscribe(renderPins)
+      renderPins()
+
+      // Each frame something moves: place the pins and the highlight.
+      const tracker = createTracker({
+        threads: () => store.onPage(),
+        onFrame(pins) {
+          pins.forEach((p, i) => {
+            const pin = $("#pins").children[i]
+            if (pin) (pin.hidden = !p.visible), p.visible && (pin.style.translate = `${p.x}px ${p.y}px`)
+          })
+          const r = hovered && rectOf(hovered)
+          $("#box").hidden = !r
+          if (r) Object.assign($("#box").style, { translate: `${r.left}px ${r.top}px`, width: r.width + "px", height: r.height + "px" })
+        },
+      })
+      tracker.start()
+
+      const picker = createPicker({
+        onHover: (el) => ((hovered = el), tracker.wake(false)),
+        onPick(el, point) {
+          const text = el && prompt("Comment")?.trim()
+          if (text) store.add(captureTarget(el, point), text)
+        },
+      })
+      $("#toggle").onclick = () => {
+        picker.active ? picker.stop() : picker.start()
+        hovered = null
+        $("#toggle").textContent = picker.active ? "Done" : "Annotate"
+        tracker.wake()
+      }
+      $("#copy").onclick = () => store.copy()
+    </script>
+  </body>
+</html>

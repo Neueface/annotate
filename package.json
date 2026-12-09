@@ -1,7 +1,7 @@
 {
   "name": "neueface-annotate",
   "version": "0.0.1",
-  "description": "Point at any element, leave a comment, copy them all for your coding agent. One file, no dependencies.",
+  "description": "Point at any element, leave a comment, copy them all for your coding agent. A ready-made UI, or a headless core to build your own. No dependencies.",
   "license": "MIT",
   "author": "Julien Thibeaut",
   "type": "module",
@@ -9,10 +9,26 @@
     ".": {
       "types": "./annotate.d.ts",
       "default": "./annotate.js"
+    },
+    "./core": {
+      "types": "./core.d.ts",
+      "default": "./core.js"
     }
   },
   "types": "./annotate.d.ts",
-  "files": ["annotate.js", "annotate.d.ts"],
+  "files": [
+    "annotate.js",
+    "annotate.d.ts",
+    "core.js",
+    "core.d.ts"
+  ],
   "sideEffects": false,
-  "keywords": ["annotate", "comments", "feedback", "inspect", "agent", "design-review"]
+  "keywords": [
+    "annotate",
+    "comments",
+    "feedback",
+    "inspect",
+    "agent",
+    "design-review"
+  ]
 }

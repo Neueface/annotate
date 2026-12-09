@@ -35,7 +35,8 @@
       const p95 = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length * 0.95)] ?? 0
       const fmt = (ms) => (ms < 0.1 ? `${(ms * 1000).toFixed(1)} µs` : `${ms.toFixed(2)} ms`)
 
-      const source = await (await fetch("./annotate.js")).arrayBuffer()
+      // The UI and the core it imports, as written (not minified).
+      const source = await new Blob(await Promise.all(["./core.js", "./annotate.js"].map(async (f) => (await fetch(f)).arrayBuffer()))).arrayBuffer()
       const packed = async (format) => (await new Response(new Blob([source]).stream().pipeThrough(new CompressionStream(format))).arrayBuffer()).byteLength
 
       // Batched: one timer reading per batch, so the browser's timer resolution doesn't round results.

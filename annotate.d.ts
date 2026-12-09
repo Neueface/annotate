@@ -1,46 +1,6 @@
-// Types for annotate.js. Optional: plain JavaScript doesn't need this file.
-
-export type Point = { x: number; y: number }
-export type Rect = { left: number; top: number; width: number; height: number }
-
-export type CommentMessage = {
-  id: string
-  role: "user"
-  text: string
-  createdAt: number
-  /** Shown on the message; "You" when missing. */
-  author?: string
-}
-
-/** What a comment is about. Same shape as Mesurer's, so threads move between the two. */
-export type CommentTarget = {
-  selector: string
-  /** Selectors of the shadow hosts and same-origin iframes between the page and the element, outermost first. */
-  shadowPath?: string[]
-  tagName: string
-  /** Re-attaching needs an element with this tag and this text. */
-  textSnippet: string
-  /** The element's own tags, without its children (a subtree can be huge). */
-  htmlPreview: string
-  attributes: Record<string, string>
-  styles: string
-  /** Viewport rect of the element when it was commented on. */
-  rect: Rect
-  documentPoint: Point
-  /** Where on the element the pin sits, 0–1 on each axis. */
-  anchor?: Point
-  url?: string
-  viewport?: { width: number; height: number }
-}
-
-export type CommentThread = {
-  id: string
-  target: CommentTarget
-  messages: CommentMessage[]
-  status: "open" | "resolved"
-  createdAt: number
-  updatedAt: number
-}
+// Types for annotate.js, the ready-made UI. Optional: plain JavaScript doesn't need this file.
+import type { CommentThread, Store } from "./core"
+export * from "./core"
 
 export type AnnotateOptions = {
   /** Element or selector that toggles annotate mode on click. */
@@ -49,6 +9,10 @@ export type AnnotateOptions = {
   shortcut?: string | false
   /** localStorage key for comments; `false` keeps them in memory only. Default `"neueface-annotate"`. */
   storageKey?: string | false
+  /** Use this store instead of making one, to share comments with your own UI. `storageKey` and `author` then don't apply. */
+  store?: Store
+  /** `false` hides the bottom bar; annotate mode is then run from your trigger, shortcuts and this API. */
+  toolbar?: boolean
   /** Accent color of highlights, pins and buttons. */
   accentColor?: string
   /** Name saved on new messages. Default: none, shown as "You". */
@@ -59,6 +23,8 @@ export type AnnotateOptions = {
 }
 
 export type Annotate = {
+  /** The comment store, to read, change or subscribe to comments yourself. */
+  readonly store: Store
   enable(): void
   disable(): void
   toggle(): void
@@ -75,7 +41,3 @@ export type Annotate = {
 }
 
 export function createAnnotate(options?: AnnotateOptions): Annotate
-export function formatCommentsForAgent(comments: CommentThread[], url?: string, viewport?: { width: number; height: number }): string
-export function captureTarget(element: Element, point: Point): CommentTarget
-export function resolveTarget(target: CommentTarget): Element | null
-export function getElementSelector(element: Element): string
