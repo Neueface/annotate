@@ -1,13 +1,13 @@
 # Comparison
 
-neueface-annotate against the other annotate tools for coding agents. Measured on 2026-12-09.
+annotate against the other annotate tools for coding agents. Measured on 2026-12-09.
 
 ## Size
 
 | | Gzipped | Dependencies, as the package declares them |
 | --- | --- | --- |
-| **neueface-annotate** | **11.4 KB** | none |
-| neueface-annotate, headless core | 3.8 KB | none |
+| **annotate** | **11.4 KB** | none |
+| annotate, headless core | 3.8 KB | none |
 | [react-grab](https://www.react-grab.com/) 0.2.0 | 50.8 KB on start, 97.4 KB in all | `bippy`, `@react-grab/cli`; React 17+ as an optional peer |
 | [agentation](https://www.agentation.com/) 3.1.2 | 104.6 KB | React 18+ and react-dom as optional peers |
 | [Mesurer](https://mesurer.dev/) 0.2.7 | 171 KB on start, 181 KB in all | `@zumer/snapdom` (for screenshots, not counted); React 18+ and react-dom as peers |
@@ -16,14 +16,14 @@ React itself isn't counted for any of them. Where a page has to load it for the 
 
 ## What each does
 
-- **neueface-annotate:** point, comment, copy for an agent in Mesurer's format. Comment list, undo, tab sync, iframes, keyboard and touch. A headless core (store, picker, tracker) to build your own UI.
-- **react-grab:** picks elements and sends their context to an agent, including the React component and source file behind them, which neueface-annotate can't do. Also ships `core` and `primitives` entry points.
+- **annotate:** point, comment, copy for an agent in Mesurer's format. Comment list, undo, tab sync, iframes, keyboard and touch. A headless core (store, picker, tracker) to build your own UI.
+- **react-grab:** picks elements and sends their context to an agent, including the React component and source file behind them, which annotate can't do. Also ships `core` and `primitives` entry points.
 - **agentation:** visual feedback for coding agents, as an annotation toolbar.
-- **Mesurer:** inspect, measure, annotate and record any live interface. neueface-annotate is Mesurer's comment feature on its own, in the same data format.
+- **Mesurer:** inspect, measure, annotate and record any live interface. annotate is Mesurer's comment feature on its own, in the same data format.
 
 ## Speed
 
-neueface-annotate, from `bench.html` (headless Chromium, 2,000-element page, 100 pins):
+annotate, from `bench.html` (headless Chromium, 2,000-element page, 100 pins):
 
 | | |
 | --- | --- |

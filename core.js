@@ -1,4 +1,4 @@
-// neueface-annotate core · MIT
+// @neueface/annotate core · MIT
 // Headless parts to build an annotation UI from: a comment store, an element picker and a pin tracker.
 // annotate.js is the ready-made UI, built only from these.
 const d = globalThis.document

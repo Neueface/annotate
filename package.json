@@ -1,9 +1,15 @@
 {
-  "name": "neueface-annotate",
-  "version": "0.0.1",
-  "description": "Point at any element, leave a comment, copy them all for your coding agent. A ready-made UI, or a headless core to build your own. No dependencies.",
+  "name": "@neueface/annotate",
+  "version": "0.1.0",
+  "description": "The smallest annotate tool: point at any element, leave a comment, copy them all for your coding agent. A ready-made UI or a headless core. No dependencies.",
   "license": "MIT",
   "author": "Julien Thibeaut",
+  "homepage": "https://github.com/neueface/annotate#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/neueface/annotate.git"
+  },
+  "bugs": "https://github.com/neueface/annotate/issues",
   "type": "module",
   "exports": {
     ".": {
@@ -13,16 +19,25 @@
     "./core": {
       "types": "./core.d.ts",
       "default": "./core.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "types": "./annotate.d.ts",
   "files": [
     "annotate.js",
     "annotate.d.ts",
     "core.js",
-    "core.d.ts"
+    "core.d.ts",
+    "dist"
   ],
   "sideEffects": false,
+  "scripts": {
+    "build": "npx -y esbuild@0.25.12 annotate.js --bundle --minify --format=esm --outfile=dist/annotate.mjs && npx -y esbuild@0.25.12 core.js --minify --format=esm --outfile=dist/core.mjs && npx -y esbuild@0.25.12 auto.js --bundle --minify --format=iife --global-name=Annotate --outfile=dist/annotate.js",
+    "prepublishOnly": "npm run build"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "keywords": [
     "annotate",
     "comments",
