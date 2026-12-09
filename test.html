@@ -202,6 +202,10 @@
         equal(a.getComments().length, 0)
         key({ key: "z", code: "KeyZ", metaKey: true, ctrlKey: true, shiftKey: true })
         equal(a.getComments().length, 1)
+        const root = document.querySelector("neueface-annotate").shadowRoot
+        root.querySelector("[data-id]").click()
+        root.querySelector(".o textarea").click() // clicking the reply field keeps the card open
+        equal(root.querySelector(".o").hidden, false)
         a.destroy()
       })
 

@@ -174,10 +174,10 @@ export function createAnnotate({ trigger, within, shortcut = "m", storageKey = "
     }
     if (!draft) {
       menuBtn = null
-      const keep = t && pop.dataset.id == t.id && pop.querySelector(":scope>.c textarea").value
+      const keep = t && pop.dataset.thread == t.id && pop.querySelector(":scope>.c textarea").value
       const r = t?.status == "resolved"
       const rl = r ? "Reopen" : "Mark as resolved"
-      pop.dataset.id = t?.id || ""
+      pop.dataset.thread = t?.id || ""
       pop.className = "o"
       pop.hidden = !t
       pop.innerHTML = t
