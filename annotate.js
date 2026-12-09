@@ -1,4 +1,4 @@
-// @neueface/annotate · MIT
+/*! @neueface/annotate · Copyright (c) 2026 Julien Thibeaut · MIT License: https://github.com/neueface/annotate/blob/main/LICENSE */
 // The ready-made UI. It is built only from core.js, which you can use to build your own.
 import { createStore, createPicker, createTracker, captureTarget, rectOf, pageOf, copyText } from "./core.js"
 export * from "./core.js"

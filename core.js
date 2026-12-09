@@ -1,4 +1,4 @@
-// @neueface/annotate core · MIT
+/*! @neueface/annotate · Copyright (c) 2026 Julien Thibeaut · MIT License: https://github.com/neueface/annotate/blob/main/LICENSE */
 // Headless parts to build an annotation UI from: a comment store, an element picker and a pin tracker.
 // annotate.js is the ready-made UI, built only from these.
 const d = globalThis.document

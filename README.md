@@ -25,6 +25,27 @@ createAnnotate({ trigger: "#feedback" })
 
 Without a bundler: `import … from "https://neueface.com/annotate.mjs"`. To pin a version: `https://cdn.jsdelivr.net/npm/@neueface/annotate@0.1.0/dist/annotate.js`.
 
+## Own the code
+
+No package, no script tag: two files in your repo, yours to change. Give your coding agent this prompt:
+
+```text
+Add the annotate tool (github.com/neueface/annotate) to this project by copying its source. Don't install a package.
+
+1. Download these files unchanged into one folder in the project's source, such as src/lib/annotate/:
+   https://raw.githubusercontent.com/neueface/annotate/main/core.js
+   https://raw.githubusercontent.com/neueface/annotate/main/annotate.js
+   If the project uses TypeScript, also core.d.ts and annotate.d.ts from the same place.
+   annotate.js imports "./core.js", so keep them side by side. Keep the license comment at the top of each file.
+2. Start it once, in the browser, in development only:
+   import { createAnnotate } from "./lib/annotate/annotate.js"
+   const annotate = createAnnotate()
+   Call annotate.destroy() on cleanup. With server rendering (Next.js and the like), do this in an effect in a
+   client component in the root layout, never on the server.
+3. Add no dependencies and don't rewrite the files.
+4. Tell me how to try it: press M, click an element, type a comment, press Enter. ⌘K copies all comments for you.
+```
+
 ## Build your own
 
 The UI is built from three headless parts. Use them for yours.
