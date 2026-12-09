@@ -39,8 +39,9 @@ export const captureTarget = (el, { x, y }) => {
   const attributes = {}
   const shadowPath = []
   for (const a of el.attributes) if (!/^on|^style$/.test(a.name)) attributes[a.name] = a.value.slice(0, 240)
-  // Shadow hosts and same-origin iframes between the document and the element.
-  for (let n = el; (n = n.getRootNode().host || n.ownerDocument.defaultView?.frameElement); ) shadowPath.unshift(getElementSelector(n))
+  // Shadow hosts and same-origin iframes between this document and the element; not the frames
+  // this document itself sits in, which resolveTarget, starting here, could never find.
+  for (let n = el; (n = n.getRootNode().host || (n.ownerDocument != d && n.ownerDocument.defaultView?.frameElement)); ) shadowPath.unshift(getElementSelector(n))
   return {
     url: location.href,
     viewport: { width: innerWidth, height: innerHeight },
@@ -96,12 +97,12 @@ export const formatCommentsForAgent = (comments, url = "", viewport) => {
     .join("\n\n")
 }
 
-/** An element's rect in the top window's viewport, through same-origin iframes. */
+/** An element's rect in this window's viewport, through same-origin iframes inside it. */
 export const rectOf = (el) => {
   const r = el.getBoundingClientRect()
   if (el.ownerDocument == d) return r
   let { left, top, width, height } = r
-  for (let f = el.ownerDocument.defaultView?.frameElement, o; f; f = f.ownerDocument.defaultView?.frameElement)
+  for (let f = el.ownerDocument.defaultView?.frameElement, o; f; f = f.ownerDocument != d && f.ownerDocument.defaultView?.frameElement)
     (o = f.getBoundingClientRect()), (left += o.left + f.clientLeft), (top += o.top + f.clientTop)
   return { left, top, width, height }
 }

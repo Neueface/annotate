@@ -421,6 +421,22 @@
         equal(f.contentDocument.documentElement.hasAttribute("data-annotating"), false)
       })
 
+      await test("inside a same-origin iframe: targets start at its own document, so they resolve again", async () => {
+        reset()
+        const f = document.createElement("iframe")
+        f.srcdoc = `<body style='margin:0'><p id=in style='margin:40px 0 0 60px'>Inside</p><script type=module>window.core = await import(${JSON.stringify(new URL("./core.js", location.href).href)})<\/script>`
+        const loaded = new Promise((r) => (f.onload = r))
+        fixture.append(f)
+        await loaded
+        const w = f.contentWindow
+        for (let i = 0; !w.core && i < 100; i++) await frame()
+        const p = f.contentDocument.querySelector("p")
+        const t = w.core.captureTarget(p, { x: 61, y: 41 })
+        equal([t.shadowPath, t.selector], [[], "p#in"])
+        equal(w.core.resolveTarget(t), p)
+        equal(Math.round(w.core.rectOf(p).left), Math.round(p.getBoundingClientRect().left))
+      })
+
       await test("snippets match Mesurer's, even after long whitespace; small text changes keep the element", () => {
         reset()
         const box = document.createElement("div")
