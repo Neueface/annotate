@@ -5,6 +5,8 @@ export * from "./core"
 export type AnnotateOptions = {
   /** Element or selector that toggles annotate mode on click. */
   trigger?: Element | string | null
+  /** Selector: only elements inside a match can be commented on; elsewhere the page works as usual. */
+  within?: string
   /** Single key that toggles annotate mode, ignored while typing. Default `"m"`; `false` for none. */
   shortcut?: string | false
   /** localStorage key for comments; `false` keeps them in memory only. Default `"neueface-annotate"`. */
@@ -29,6 +31,9 @@ export type Annotate = {
   disable(): void
   toggle(): void
   readonly enabled: boolean
+  /** Opens or closes the comment list (turning annotate mode on to open it). Style it with `neueface-annotate::part(list)`. */
+  toggleList(open?: boolean): void
+  readonly listOpen: boolean
   getComments(): CommentThread[]
   /** Replaces all comments and clears undo history. Doesn't call `onChange`. */
   setComments(comments: CommentThread[]): void

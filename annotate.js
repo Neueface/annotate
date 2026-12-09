@@ -90,7 +90,7 @@ const msg = ({ text, createdAt, author }, i) =>
     i == null ? `<p>${esc(text)}</p>` : `<div class=z data-i=${i}><p>${esc(text)}</p>${more("Message actions")}</div>`
   }</div>`
 
-export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface-annotate", author, store: shared, toolbar = true, accentColor, onChange, onToggle } = {}) {
+export function createAnnotate({ trigger, within, shortcut = "m", storageKey = "neueface-annotate", author, store: shared, toolbar = true, accentColor, onChange, onToggle } = {}) {
   shortcut &&= shortcut.toLowerCase()
   const store = shared || createStore({ storageKey, author })
   const mac = /Mac|iP/.test(navigator.platform)
@@ -156,7 +156,9 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     hideTip()
     onPage = enabled ? store.onPage() : []
     const shown = onPage.filter((t) => filter == "all" || t.status == filter)
-    const num = (t) => onPage.indexOf(t) + 1
+    const open = onPage.filter((t) => t.status == "open")
+    // Only open comments count: resolving 1 makes 2 the new 1. Resolved pins show a check.
+    const num = (t) => open.indexOf(t) + 1 || "✓"
     visible = onPage.filter((t) => t.id == sel || shown.includes(t))
     const t = cur()
     if (!t) sel = null
@@ -164,7 +166,7 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     if (key != pinKey) {
       pinKey = key
       pins.innerHTML = visible
-        .map((t) => `<button type=button class="p${t.status == "open" ? "" : " v"}" data-id="${esc(t.id)}" aria-label="Comment ${num(t)}" aria-expanded=${t.id == sel}>${num(t)}</button>`)
+        .map((t) => `<button type=button class="p${t.status == "open" ? "" : " v"}" data-id="${esc(t.id)}" aria-label="${t.status == "open" ? "Comment " + num(t) : "Resolved comment"}" aria-expanded=${t.id == sel}>${num(t)}</button>`)
         .join("")
       pinEls = [...pins.children]
     }
@@ -212,7 +214,7 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
             const on = pageOf(t.target.url ?? here) == here
             const r = t.messages.length - 1
             const meta = [r && replies(r), t.status == "open" || "Resolved", on ? !tracker.element(t) && "Not found on page" : t.target.url.replace(location.origin, "")]
-            return `<li><button type=button data-id="${esc(t.id)}" data-go${t.id == sel ? " aria-current=true" : ""}><b>${on ? onPage.indexOf(t) + 1 + ". " : ""}${esc(
+            return `<li><button type=button data-id="${esc(t.id)}" data-go${t.id == sel ? " aria-current=true" : ""}><b>${on && t.status == "open" ? onPage.filter((t) => t.status == "open").indexOf(t) + 1 + ". " : ""}${esc(
               t.messages[0].text,
             )}</b><small>${esc(meta.filter((x) => x && x !== true).join(" · "))}</small></button>`
           })
@@ -477,8 +479,11 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     e.preventDefault()
     e.stopImmediatePropagation()
   }
+  // With `within`, only elements inside a match can be picked; elsewhere the page works as usual,
+  // except that a click there first closes an open comment.
+  const outside = (e) => within && !draft && !sel && !e.composedPath().some((n) => n.matches?.(within))
   const picker = createPicker({
-    ignore: isTrigger,
+    ignore: (e) => isTrigger(e) || outside(e),
     onKeyDown: onKey,
     onHover(el) {
       if (!draft) hover = el
@@ -532,7 +537,7 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
       all: () => resolveAll(),
       done: () => setEnabled(false),
       close: closeCard,
-      list: () => ((listOpen = !listOpen), render(), listOpen && focus(list.querySelector("input"))),
+      list: () => showList(),
       clear: (n = store.removeMany(listed.map((t) => t.id))) => n && flash(`Deleted ${n} · ${mod}Z to undo`),
       send: () => submit(b.previousSibling),
       more: () => openMenu(b),
@@ -590,7 +595,7 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
       host.style.cssText = `position:fixed;inset:0;contain:strict;pointer-events:none;z-index:2147483600`
       if (accentColor != null) host.style.setProperty("--accent", accentColor)
       const root = host.attachShadow({ mode: "open" })
-      root.innerHTML = `<style>${CSS_TEXT}</style><div class=R><div class=b hidden></div><div></div><div class=q hidden></div><div class=o role=dialog aria-label=Comment hidden></div><div class=l role=dialog aria-label=Comments hidden></div><div class=w role=toolbar hidden></div><div class=t id=t role=tooltip hidden></div></div>`
+      root.innerHTML = `<style>${CSS_TEXT}</style><div class=R><div class=b hidden></div><div></div><div class=q hidden></div><div class=o role=dialog aria-label=Comment hidden></div><div class=l part=list role=dialog aria-label=Comments hidden></div><div class=w part=toolbar role=toolbar hidden></div><div class=t id=t role=tooltip hidden></div></div>`
       ;[box, pins, pre, pop, list, bar, tip] = root.lastChild.children
       pop.oninput = (e) => grow(e.target)
       pop.addEventListener("scroll", () => wake(0), true)
@@ -621,6 +626,14 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     onToggle?.(on)
   }
 
+  function showList(on = !listOpen) {
+    if (on) setEnabled(true)
+    if (!host) return
+    listOpen = on
+    render()
+    on && focus(list.querySelector("input"))
+  }
+
   async function copy() {
     const n = store.open().length
     const ok = n && (await clip(store.format()))
@@ -635,6 +648,10 @@ export function createAnnotate({ trigger, shortcut = "m", storageKey = "neueface
     toggle: () => setEnabled(!enabled),
     get enabled() {
       return !!enabled
+    },
+    toggleList: (on) => showList(on),
+    get listOpen() {
+      return !!listOpen
     },
     getComments: () => structuredClone(store.comments),
     setComments: (list) => store.set(list),

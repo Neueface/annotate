@@ -10,7 +10,7 @@ The smallest annotate tool. Point at any element, leave a comment, copy them all
 
 Press `M`, click anything, type, `Enter`. `⌘K` copies every comment for your agent, in Mesurer's format.
 
-Options go on the tag: `data-trigger="#feedback"`, `data-shortcut`, `data-storage-key`, `data-author`, `data-accent-color`, `data-toolbar="false"`. The instance is `window.annotate`.
+Options go on the tag: `data-trigger="#feedback"`, `data-within="main"`, `data-shortcut`, `data-storage-key`, `data-author`, `data-accent-color`, `data-toolbar="false"`. The instance is `window.annotate`.
 
 Or install it:
 
