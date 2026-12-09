@@ -473,6 +473,7 @@
         a.setComments([thread("k", ["Copy me"])])
         a.enable()
         const root = document.querySelector("neueface-annotate").shadowRoot
+        a.toggleList(true)
         const all = root.querySelector("[data-a=all]")
         all.focus()
         all.click()

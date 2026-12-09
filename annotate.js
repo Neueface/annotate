@@ -55,10 +55,10 @@ textarea:focus,textarea:focus-visible{border-color:var(--a);outline:none;box-sha
 .t dl{display:grid;grid-template-columns:1fr auto;gap:4px 16px;margin:6px 0 2px}
 .t dd{margin:0;text-align:end}.t dl kbd{margin:0}
 .t p{margin:6px 0 2px;max-width:240px;opacity:.8}
-.w{position:absolute;left:50%;bottom:16px;translate:-50%;display:flex;align-items:center;gap:2px;padding:4px 4px 4px 14px;border-radius:99px;white-space:nowrap}
-.w button{display:grid;place-items:center}
+.w{position:absolute;left:50%;bottom:16px;translate:-50%;display:flex;align-items:center;gap:2px;padding:4px;border-radius:10px;white-space:nowrap}
+.w button{display:grid;place-items:center;width:28px;height:28px;padding:0}
 .w button:hover,.w [aria-pressed=true]{background:#8883}
-.w span{opacity:.6;margin-right:6px}
+.w span{opacity:.6;margin:0 6px 0 8px}.w span:empty{display:none}
 .l{position:absolute;left:50%;bottom:60px;translate:-50%;display:flex;flex-direction:column;width:min(288px,calc(100vw - 16px));max-height:min(360px,calc(100dvh - 84px));padding:4px;background:var(--s)}
 .f{display:flex;gap:2px;padding:2px 4px 4px}
 .f button{height:24px;font-size:11px;color:var(--i5);text-transform:capitalize}
@@ -70,7 +70,7 @@ textarea:focus,textarea:focus-visible{border-color:var(--a);outline:none;box-sha
 .l input{margin:0 4px 4px;height:28px;padding:0 8px;border:1px solid var(--i2);border-radius:5px;background:none;color:inherit;font:inherit;outline:0}
 .l input:focus{border-color:var(--a)}
 .u{display:flex;justify-content:flex-end;margin-top:4px;padding-top:4px;border-top:1px solid var(--i1)}
-.u button{font-size:11px;color:var(--d)}.u button:disabled{opacity:.4}
+.u button{font-size:11px;color:var(--d)}.u [data-a=all]{color:var(--i7);margin-right:auto}.u button:disabled{opacity:.4}
 @media(forced-colors:active){textarea:focus{border-color:Highlight}}`
 
 const svg = (p, s = 14) =>
@@ -137,12 +137,11 @@ export function createAnnotate({ trigger, within, shortcut = "m", storageKey = "
   const tracker = createTracker({ threads: () => visible, onFrame: tick })
   const wake = (all) => tracker.wake(all)
 
-  const status = () => (store.open().length ? store.open().length + " open" : "Click to comment")
   const flash = (text) => {
     if (!host) return
     bar.firstChild.textContent = text
     clearTimeout(flashTimer)
-    flashTimer = setTimeout(() => (bar.firstChild.textContent = status()), 1600)
+    flashTimer = setTimeout(() => (bar.firstChild.textContent = ""), 1600)
   }
   const clip = async (text) => (await copyText(text, enabled ? host.shadowRoot : d.body)) || (flash("Couldn’t copy"), false)
   const resolveAll = (n = store.resolveAll()) => n && flash(`Resolved ${n}`)
@@ -192,8 +191,7 @@ export function createAnnotate({ trigger, within, shortcut = "m", storageKey = "
     if (t || draft || !visible.some((c) => c.id == preId)) showPre()
     renderList()
     bar.hidden = !enabled || !toolbar
-    bar.firstChild.textContent = status()
-    bar.children[3].setAttribute("aria-pressed", !!listOpen)
+    bar.querySelector("[data-a=list]").setAttribute("aria-pressed", !!listOpen)
     wake()
   }
 
@@ -207,7 +205,8 @@ export function createAnnotate({ trigger, within, shortcut = "m", storageKey = "
       .filter((t) => (filter == "all" || t.status == filter) && (!q || [t.target.selector, ...t.messages.map((m) => m.text)].join("\n").toLowerCase().includes(q)))
       .sort((a, b) => b.updatedAt - a.updatedAt)
     for (const b of list.firstChild.children) b.setAttribute("aria-pressed", b.dataset.f == filter)
-    list.lastChild.firstChild.disabled = !listed.length
+    list.lastChild.lastChild.disabled = !listed.length
+    list.lastChild.firstChild.disabled = !store.open().length
     list.children[2].innerHTML = listed.length
       ? listed
           .map((t) => {
@@ -607,9 +606,9 @@ export function createAnnotate({ trigger, within, shortcut = "m", storageKey = "
       for (const t of ["pointerout", "focusout"]) root.addEventListener(t, onOut, true)
       list.innerHTML = `<div class=f role=group aria-label=Show>${["open", "resolved", "all"]
         .map((f) => `<button type=button data-f=${f}>${f}</button>`)
-        .join("")}</div><input type=search placeholder="Search comments" aria-label="Search comments"><ul></ul><div class=u><button type=button data-a=clear data-tip="Delete all listed">Delete all</button></div>`
+        .join("")}</div><input type=search placeholder="Search comments" aria-label="Search comments"><ul></ul><div class=u><button type=button data-a=all data-tip="Resolve all" data-keys="${smod}K">Resolve all</button><button type=button data-a=clear data-tip="Delete all listed">Delete all</button></div>`
       list.oninput = (e) => ((query = e.target.value), renderList())
-      bar.innerHTML = `<span></span>${btn("copy", "Copy", "Copy for agent", mod + "K")}${btn("all", "✓", "Resolve all", smod + "K")}${btn(
+      bar.innerHTML = `<span></span>${btn("copy", svg(`<rect x=5.5 y=5.5 width=8 height=8 rx=1.5 /><path d="M10.5 3.5v-.5A1.5 1.5 0 0 0 9 1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5"/>`, 16), "Copy for agent", mod + "K")}${btn(
         "list",
         svg(`<path d="M3 4.5h10M3 8h10M3 11.5h6"/>`, 16),
         "Comments",
@@ -617,7 +616,7 @@ export function createAnnotate({ trigger, within, shortcut = "m", storageKey = "
         0,
       )}${btn("shortcuts", svg(`<rect x=1.5 y=3.5 width=13 height=9 rx=2 /><path d="M4.5 6.5h0m3.5 0h0m3.5 0h0M5 9.5h6"/>`, 16), "Keyboard shortcuts", "", 0)}${btn(
         "done",
-        "✕",
+        svg(`<path d="m4 4 8 8m0-8-8 8"/>`, 16),
         "Done",
         toggleKey ? "Esc / " + toggleKey : "Esc",
       )}`
