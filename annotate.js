@@ -481,7 +481,11 @@ export function createAnnotate({ trigger, within, shortcut = "m", storageKey = "
   }
   // With `within`, only elements inside a match can be picked; elsewhere the page works as usual,
   // except that a click there first closes an open comment.
-  const outside = (e) => within && !draft && !sel && !e.composedPath().some((n) => n.matches?.(within))
+  // The walk goes up through shadow roots and same-origin iframes.
+  const inside = (n) => {
+    for (; n; n = n.parentElement || n.getRootNode?.().host || n.ownerDocument?.defaultView?.frameElement) if (n.matches?.(within)) return true
+  }
+  const outside = (e) => within && !draft && !sel && !inside(e.composedPath()[0])
   const picker = createPicker({
     ignore: (e) => isTrigger(e) || outside(e),
     onKeyDown: onKey,
